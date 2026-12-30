@@ -457,9 +457,8 @@ int run(Path root,bool limited=false){
 #endif
     origin=root;
     if(!identify(origin,initial))return 5;
-    auto n=std::clamp(std::thread::hardware_concurrency()/2,1u,6u);
 #ifdef _WIN32
-    n=1;
+    unsigned n=1;
     if(root.size()>6&&root[5]==L':'){
         Path device=L"\\\\.\\"+root.substr(4,2);
         HANDLE disk=CreateFileW(device.c_str(),0,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,0,nullptr);
@@ -475,6 +474,9 @@ int run(Path root,bool limited=false){
     SYSTEM_POWER_STATUS power{};
     if(GetSystemPowerStatus(&power)&&(!power.ACLineStatus||power.SystemStatusFlag))n=std::min(n,2u);
 #else
+    // More than four threads wait for each other in the kernel. On an M1 Pro five take 30% more time than four
+    // and 60% more processor time, in folders of any size.
+    auto n=std::clamp(std::thread::hardware_concurrency()/2,1u,4u);
     if(!solidState(root))n=1;
     if(savingPower())n=std::min(n,2u);
 #endif

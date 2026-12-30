@@ -536,6 +536,24 @@ fn queue_frame(s:&Session,t:&mut Tree,state:u32){
     frame.info.seeking=u32::from(s.seek.lock().unwrap().is_some());
     *s.latest.lock().unwrap()=Some(frame);
 }
+// The output of the reader, taken in large pieces. The reader sends a packet for almost every folder. On a Mac
+// a process that wakes up for each of them slows the reading threads down by a third, so after a short piece
+// the next one is given a millisecond to gather. On Windows the same wait makes a scan longer.
+struct Gather<R>{from:R,block:Vec<u8>,at:usize,end:usize}
+impl<R:Read> Gather<R>{
+    fn new(from:R)->Self{Self{from,block:vec![0;65536],at:0,end:0}}
+}
+impl<R:Read> Read for Gather<R>{
+    fn read(&mut self,to:&mut [u8])->std::io::Result<usize>{
+        if self.at==self.end{
+            if cfg!(target_os="macos")&&self.end>0&&self.end<self.block.len()/2{thread::sleep(Duration::from_millis(1));}
+            self.at=0;self.end=0;self.end=self.from.read(&mut self.block)?;
+        }
+        let n=to.len().min(self.end-self.at);
+        to[..n].copy_from_slice(&self.block[self.at..self.at+n]);self.at+=n;
+        Ok(n)
+    }
+}
 fn collect(s:Arc<Session>,path:std::ffi::OsString){
     let _=s.wake.set(thread::current());
     let mut tree=Tree::new(path.to_string_lossy().into_owned());
@@ -551,7 +569,7 @@ fn collect(s:Arc<Session>,path:std::ffi::OsString){
     }
     let mut child=match cmd.spawn(){Ok(p)=>p,Err(_)=>{queue_frame(&s,&mut tree,3);return}};
     s.pid.store(child.id(),Release);PID.store(child.id(),Release);
-    let mut input=child.stdin.take().unwrap();let mut output=child.stdout.take().unwrap();
+    let mut input=child.stdin.take().unwrap();let mut output=Gather::new(child.stdout.take().unwrap());
     let (send,recv)=mpsc::sync_channel(8);
     thread::spawn(move||{
         let mut identity=vec![0;48];

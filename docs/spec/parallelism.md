@@ -1,5 +1,16 @@
 # Automatic load tuning. A proposal for IO-02
 
+**What the program does now.** The number of threads is chosen once, when a scan starts. A hard disk, a network folder and an unknown disk are read by one thread, a solid-state drive by up to 16 on Windows and up to 4 on a Mac. On battery or with energy saving it is 2 at most.
+
+**Four threads on a Mac.** 30 December 2026, M1 Pro, macOS 27.3, a repeated read, the median of five runs:
+
+| Folder | Files | 2 | 3 | 4 | 5 | 8 |
+|---|---:|---:|---:|---:|---:|---:|
+| /System/Library | 321,213 | 2.66 s | 1.94 s | **1.54 s** | 2.00 s | 1.84 s |
+| /Applications | 426,486 | 1.39 s | 1.05 s | **0.87 s** | 1.22 s | 1.47 s |
+
+The fifth thread also adds 60% of processor time. The performance cores of this processor stand in groups of four, so a fifth busy thread leaves the group. The process of the map used to have the same effect: it woke up for each of 26,000 small packets. Now it takes them once in a millisecond, and a whole scan of either folder became 20% shorter. On Windows the same pause made a scan longer, so it is only on a Mac.
+
 **A clarification from full trees.** A series with compact storage showed close times at 8 and 16 concurrent operations on C and an almost twofold difference between 2 and 4 on Data. On C, p95 and total processor time are lower at 8. For the prototype, evaluate the gain on comparable sections after the initial phase of the scan. Do not carry the result on a separate folder over to the whole volume.
 
 **A clarification after the check on WinSxS.** The initial algorithm below returned from eight workers to four too early in three experiments. The next variant takes into account the density of files in directories and the absolute response time. Both variants are still hypotheses.
