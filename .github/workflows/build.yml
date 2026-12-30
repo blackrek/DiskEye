@@ -81,15 +81,16 @@ jobs:
     needs: version
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
-    # GitHub sometimes has no free Mac with Apple silicon and drops the job after a wait. Only a release waits
-    # for that build. The reason of a failed test is on the page of the run in either case.
-    continue-on-error: ${{ github.ref_type != 'tag' && matrix.runner == 'macos-26' }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: Mac Apple Silicon, runner: macos-26, build: '', archive: DiskEye-mac }
-          - { name: Mac Intel, runner: macos-26-intel, build: intel, archive: DiskEye-mac-intel }
+        # GitHub often has no free Mac with Apple silicon, and after 15 minutes of waiting the whole run fails.
+        # Only a release and a run started by hand use one.
+        include: >-
+          ${{ fromJSON((github.ref_type == 'tag' || github.event_name == 'workflow_dispatch')
+          && '[{"name":"Mac Apple Silicon","runner":"macos-26","build":"","archive":"DiskEye-mac"},
+          {"name":"Mac Intel","runner":"macos-26-intel","build":"intel","archive":"DiskEye-mac-intel"}]'
+          || '[{"name":"Mac Intel","runner":"macos-26-intel","build":"intel","archive":"DiskEye-mac-intel"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,6 +100,12 @@ jobs:
       - name: Build
         if: github.ref_type != 'tag'
         run: sh live/build-mac.sh ${{ matrix.build }}
+      # Other changes are built for Apple silicon here, without the tests.
+      - name: Build for Apple silicon
+        if: github.ref_type != 'tag' && github.event_name != 'workflow_dispatch'
+        run: |
+          rustup target add --toolchain "$RUSTUP_TOOLCHAIN" aarch64-apple-darwin
+          sh live/build-mac.sh
       - name: Build with the signing key
         if: github.ref_type == 'tag'
         env:

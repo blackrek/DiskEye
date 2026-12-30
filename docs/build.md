@@ -66,13 +66,13 @@ The version number is in the file [VERSION](../VERSION). The build puts it into 
 
 ## Builds and releases on GitHub
 
-The [workflow](../.github/workflows/build.yml) builds and tests every change for Windows x64, Mac with Apple silicon and Mac with Intel. The files stay in the results of the run for 14 days.
+The [workflow](../.github/workflows/build.yml) builds every change for Windows x64, Mac with Apple silicon and Mac with Intel and tests it on Windows and on a Mac with Intel. A Mac with Apple silicon is often busy on GitHub, so only a release and a run started by hand test the program there. The files stay in the results of the run for 14 days.
 
 To release a version:
 
 1. Put the new number into `VERSION` and push the change.
 2. Add a tag with the same number and push it: `git tag v0.9.0`, then `git push origin v0.9.0`.
 
-The workflow builds the program again, signs the Mac builds and publishes a release with three files and their checksums. There is no release if the tag does not match `VERSION` or the repository secrets have no signing key.
+The workflow builds the program again, signs the Mac builds and publishes a release with three files and their checksums. There is no release if the tag does not match `VERSION` or the repository secrets have no signing key. If GitHub finds no free Mac with Apple silicon in 15 minutes, the run fails: start its failed jobs again on the page of the run.
 
 The signing key is in the secrets `MAC_SIGNING_KEYCHAIN` (the locked keychain in base64) and `MAC_SIGNING_PASSWORD`. Only a release needs them: ordinary Mac builds get an ad hoc signature.

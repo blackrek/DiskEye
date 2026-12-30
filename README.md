@@ -36,7 +36,7 @@ sh live/build-mac.sh            # Apple silicon: live/DiskEye.app
 sh live/build-mac.sh intel      # Intel: live/intel/DiskEye.app
 ```
 
-Every change is built and tested on GitHub for all three systems.
+Every change is built on GitHub for all three systems and tested on Windows and on a Mac with Intel. A release is also tested on a Mac with Apple silicon.
 
 ## Documents
 
