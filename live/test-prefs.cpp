@@ -322,6 +322,11 @@ static void launch(const fs::path& folder){
         ui.activate({SetStart});
         EXPECT(ui.prefs.start==LastSource&&ui.prefs.source.empty());
         ui.start(native(source),true);
+#ifndef _WIN32
+        // A reader that ends early must not take the window with it.
+        struct sigaction pipe{};
+        EXPECT(!sigaction(SIGPIPE,nullptr,&pipe)&&pipe.sa_handler==SIG_IGN);
+#endif
         EXPECT(wait(ui,[&]{return scanned(ui)&&!ui.remembering&&!ui.picked;}));
         EXPECT(ui.prefs.source.path==native(source)&&ui.prefs.source.verified);
         // A path given from outside is opened once and is not remembered.

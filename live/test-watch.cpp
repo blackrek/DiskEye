@@ -49,8 +49,11 @@ static int drive(Path path,Path second){
             // A new scan comes back to the open folder and keeps the way back.
             auto before=ui.title.label;auto depth=ui.history.size();
             if(before.empty()||!ui.info.root||!depth)std::exit(54);
-            ui.activate({Again});snapshot();
-            if(ui.title.label!=before||ui.history.size()!=depth)std::exit(55);
+            // The scan of a small folder may end while the program still tells the reader what is open.
+            for(int i=0;i<20;++i){
+                ui.activate({Again});snapshot();
+                if(ui.title.label!=before||ui.history.size()!=depth)std::exit(55);
+            }
             ui.activate({Back});snapshot();
             if(ui.info.root||ui.title.label==before)std::exit(56);
             ui.activate({Forward});snapshot();

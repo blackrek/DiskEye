@@ -700,6 +700,14 @@ fn collect(s:Arc<Session>,path:std::ffi::OsString){
     }
 }
 
+// The reading process may end just before the program writes to it, and by default such a write closes the whole
+// program without a word. Ignored, it is an ordinary error. A child process starts with the default again.
+#[cfg(unix)]
+fn survive_closed_pipes(){
+    unsafe extern "C"{fn signal(number:i32,handler:usize)->usize;}
+    const SIGPIPE:i32=13;const SIG_IGN:usize=1;
+    unsafe{signal(SIGPIPE,SIG_IGN);}
+}
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn live_start(path:*const u8,len:u32,#[cfg(target_os="macos")] limited:u32)->*const Session {
     let bytes=unsafe{std::slice::from_raw_parts(path,len as usize)};
@@ -710,6 +718,7 @@ pub unsafe extern "C" fn live_start(path:*const u8,len:u32,#[cfg(target_os="maco
     let path={use std::os::unix::ffi::OsStringExt;std::ffi::OsString::from_vec(bytes.to_vec())};
     #[cfg(target_os="macos")] let s=Arc::new(Session::new(limited!=0));
     #[cfg(not(target_os="macos"))] let s=Arc::new(Session::new());
+    #[cfg(unix)] survive_closed_pipes();
     let worker=s.clone();thread::spawn(move||collect(worker,path));
     Arc::into_raw(s)
 }
