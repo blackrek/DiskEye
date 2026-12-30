@@ -1251,6 +1251,14 @@ static void shots(const fs::path& folder){
         ui.focus({Issues});
         shot(ui,960,660,"shot-disk-middle.bgra");
         ui.focus({});
+        // An open folder has its name in the centre. A long one is cut in the middle.
+        for(string name:{"Users","Working papers and reports 2026"}){
+            auto way=ui.trail;auto root=ui.info.root;
+            ui.trail.push_back({name,1});ui.info.root=1;
+            string folder=name.size()>9?"folder-long":"folder";
+            shot(ui,960,660,"shot-"+folder+".bgra");shot(ui,560,530,"shot-"+folder+"-narrow.bgra");
+            ui.trail=way;ui.info.root=root;
+        }
         // The same disk in the middle of a scan.
         ui.info.state=0;feed(ui,96000000000ULL,disk);
         shot(ui,960,660,"shot-disk-scan.bgra");

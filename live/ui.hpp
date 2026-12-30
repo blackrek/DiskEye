@@ -1607,7 +1607,10 @@ struct UI {
                 text(T.free,cx-inner,cy+4,inner*2,17,12,muted,true,1);
                 text(bytes(info.available),cx-inner,cy+20,inner*2,25,sz,ink,true,1);
             }else{
-                text(bytes(info.size),cx-inner,cy-19,inner*2,38,inner<64?15:20,ink,true,1);
+                // The name of the open folder over its size, as wide as the circle is there.
+                double chord=2*std::sqrt(inner*inner-28*28)-10;
+                if(!trail.empty())text(squeezed(trail.back().label,13,chord),cx-chord*.5,cy-28,chord,20,13,muted,true,1);
+                text(bytes(info.size),cx-inner,cy-9,inner*2,32,inner<64?16:20,ink,true,1);
             }
             if(arcs.empty()&&!volume)text(info.state?T.no_sizes:T.counting,0,cy+55,split,34,14,muted,false,1);
             // The key to the colours stands in the corner under the map, as far as the circle leaves it room:

@@ -3,6 +3,7 @@
 ## 0.10.4
 
 - On Windows the question before a deletion, the right-click menu and the lists in the settings have the look and the language of the program. The buttons of the question say what they do instead of "Yes" and "No".
+- The centre of the map shows the name of the open folder over its size.
 
 ## 0.10.3
 

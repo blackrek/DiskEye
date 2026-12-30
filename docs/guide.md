@@ -23,7 +23,7 @@ Counts from ten thousand up are shortened: 15.6K, 1.55M. Point at them to see th
 
 ## The map
 
-At the top of a disk the circle is all the used space, and the centre shows used and free space. What the program has not found is hatched: "still counting" during a scan, "not on the map" after it, "not checked" if you stopped it. Inside a folder the circle is the size of that folder.
+At the top of a disk the circle is all the used space, and the centre shows used and free space. What the program has not found is hatched: "still counting" during a scan, "not on the map" after it, "not checked" if you stopped it. Inside a folder the circle is the size of that folder, and the centre shows its name and size.
 
 - **Colour** shows the share. The scale is in the corner below the map.
 - **Point at a sector** to see its path, size, share and number of files.
