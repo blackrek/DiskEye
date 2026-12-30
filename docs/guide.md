@@ -8,6 +8,11 @@ This guide uses the English names of the buttons. The program takes the language
 
 Choose a disk or a folder in the middle of the window. You can also drag a folder into the window.
 
+A folder can be opened from its menu:
+
+- **File Explorer:** turn on **“Open in DiskEye” in the folder menu** in the settings of DiskEye. Then right-click a folder or a disk and choose **Open in DiskEye**. On Windows 11 it is under **Show more options**.
+- **Finder:** right-click a folder and choose **Services › Open in DiskEye**. The command appears after the first start of DiskEye. To turn it off, open System Settings › Keyboard › Keyboard Shortcuts › Services.
+
 During a scan a blue bar grows above the bottom line. For a disk it shows a percentage: how much of the used space is already on the map. The size of a folder is not known in advance, so there the bar just runs. At the end you see a green tick and the time, and below them the number of files and folders and how much space is on the map.
 
 - **Stop** or Esc keeps the part that is already on the map.
@@ -71,6 +76,7 @@ The button with sliders at the top right, Ctrl+, or ⌘,.
 | Update the map after a scan | On | Off: the map changes only when you refresh it |
 | Size units | As in File Explorer: 1 GB = 1,024 MB. As in Finder: 1 GB = 1,000 MB | 1 GB = 1,000 MB on Windows, 1 GiB = 1,024 MiB on a Mac |
 | Shorten file counts | On: 1.55M | Off: 1,549,451 |
+| “Open in DiskEye” in the folder menu, on Windows | Off | On: the menu of folders and disks in File Explorer has the command |
 
 The settings are in `%LOCALAPPDATA%\DiskEye\settings.txt` on Windows and in `~/Library/Application Support/DiskEye/settings.txt` on a Mac.
 

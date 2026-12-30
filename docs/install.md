@@ -14,7 +14,7 @@ irm https://raw.githubusercontent.com/blackrek/DiskEye/main/install-win.ps1 | ie
 
 The command downloads the latest release, checks its checksum, puts the program into `%LOCALAPPDATA%\Programs\DiskEye`, adds it to the Start menu and opens it. It needs no administrator rights. Windows shows no warning this way. Run the same command to update the program.
 
-To remove DiskEye, delete that folder, the shortcut in the Start menu and the settings in `%LOCALAPPDATA%\DiskEye`.
+To remove DiskEye, turn off **“Open in DiskEye” in the folder menu** in its settings if it is on. Then delete that folder, the shortcut in the Start menu and the settings in `%LOCALAPPDATA%\DiskEye`.
 
 ### From a browser
 

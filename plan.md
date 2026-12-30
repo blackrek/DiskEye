@@ -10,8 +10,4 @@ The current version is 0.9. It works on Windows 11 and macOS 27. The tests also 
 
 ## Later
 
-- **"Open in DiskEye" in the folder menu** of File Explorer and Finder, turned on and off in the settings.
-   - Windows: in the registry of the current user, without administrator rights. On Windows 11 the command appears under "Show more options": the short menu needs a signed package.
-   - Fix the start with the root of a disk: File Explorer passes `"C:\"`, the quote gets into the path and the disk does not open.
-   - Mac: through Finder's Services.
 - **Dark theme.**

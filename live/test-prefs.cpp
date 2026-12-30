@@ -171,6 +171,12 @@ static void panel(const fs::path& folder){
     EXPECT(!ui.prefs.refresh);
     ui.activate({SetCount});EXPECT(ui.prefs.exact);
     ui.activate({SetCount});EXPECT(!ui.prefs.exact);
+    // The command in the menu of folders is asked for anew each time the settings open. It is not a part of the settings file.
+    bool there=true;
+    ui.menuShown=[&]{return there;};ui.showMenu=[&](bool on){there=on;};
+    ui.activate({Settings});ui.activate({Settings});EXPECT(ui.settingsOpen&&ui.menuOn);
+    ui.activate({SetFolders});EXPECT(!there&&!ui.menuOn);
+    ui.activate({SetFolders});EXPECT(there&&ui.menuOn);
     answer=-1;ui.activate({SetStart});
     EXPECT(ui.prefs.start==ShowDisks&&offered.size()==4);
     answer=FixedSource;ui.activate({SetStart});
@@ -199,6 +205,36 @@ static void panel(const fs::path& folder){
     binaryUnits=systemBinary;live_load(0);
 }
 // What opens at the start for each choice in the settings.
+#ifdef _WIN32
+// The command in the menu of folders. The keys are made inside a key of the test, not where File Explorer looks.
+static void folderMenu(){
+    namespace menu=folder_menu;
+    const Path own=L"Software\\DiskEye-test-"+std::to_wstring(GetCurrentProcessId());
+    menu::classes=own+L"\\";
+    const Path place=menu::places[0],line=place+L"\\command";
+    menu::refresh(L"Open");EXPECT(!menu::on());
+    EXPECT(menu::add(L"Open")&&menu::on()&&menu::value(place)==L"Open");
+    for(auto each:menu::places)EXPECT(menu::value(Path(each)+L"\\command")==menu::command(menu::program()));
+    menu::refresh(L"Other");EXPECT(menu::value(place)==L"Other");
+    // Another copy keeps the command while it exists. After it has gone, this one takes the command over.
+    wchar_t windows[MAX_PATH];GetWindowsDirectoryW(windows,MAX_PATH);
+    auto other=menu::command(Path(windows)+L"\\explorer.exe");
+    menu::put(line,nullptr,other);menu::refresh(L"Third");
+    EXPECT(menu::value(line)==other&&menu::value(place)==L"Other");
+    menu::put(line,nullptr,menu::command(Path(windows)+L"\\no such program.exe"));menu::refresh(L"Third");
+    EXPECT(menu::value(line)==menu::command(menu::program())&&menu::value(place)==L"Third");
+    menu::off();EXPECT(!menu::on());
+    for(auto each:menu::places)EXPECT(menu::value(Path(each)+L"\\command").empty());
+    RegDeleteTreeW(HKEY_CURRENT_USER,own.c_str());
+    // What the program gets for a folder, a disk and a share.
+    auto given=[](const wchar_t* path){
+        auto text=menu::command(L"C:\\a b\\DiskEye.exe");text.replace(text.find(L"%V"),2,path);
+        int n=0;auto list=CommandLineToArgvW(text.c_str(),&n);
+        Path got=n==2?menu::argument(list[1]):L"";LocalFree(list);return got;
+    };
+    for(auto path:{L"C:\\",L"C:\\a b\\c",L"\\\\server\\share\\"})EXPECT(given(path)==path);
+}
+#endif
 static void launch(const fs::path& folder){
     auto name=native(folder/"launch.txt");
     auto source=folder/"source";fs::create_directories(source/"inside");
@@ -969,6 +1005,9 @@ static void shots(const fs::path& folder){
     ui.startNote=Unsure;
     shot(ui,560,660,"shot-note-narrow.bgra");
     ui.prefs=ui.usual();ui.startNote=Looking;
+#ifdef _WIN32
+    ui.menuShown=[]{return true;};ui.showMenu=[](bool){};
+#endif
     ui.activate({Settings});
     shot(ui,960,660,"shot-settings.bgra");
     shot(ui,560,660,"shot-narrow.bgra");
@@ -1092,7 +1131,7 @@ int main(int argc,char** argv){
     languages(folder);
     file();units();store(folder);panel(folder);launch(folder);behaviour(folder);row(folder);invitation(folder);map(folder);disks();
 #ifdef _WIN32
-    answer();moving();
+    folderMenu();answer();moving();
 #endif
     menus();
     // A made-up language with texts a third longer than the English ones stands for German and the like.

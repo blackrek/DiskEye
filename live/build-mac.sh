@@ -26,8 +26,22 @@ info = dict(CFBundleExecutable='DiskEye', CFBundleIdentifier='io.github.diskeye'
             NSHighResolutionCapable=True, LSMinimumSystemVersion=sys.argv[2],
             # The system windows of the program speak its languages too.
             CFBundleDevelopmentRegion='en',
-            CFBundleLocalizations=sorted(file.stem for file in Path('../lang').glob('*.txt')))
-Path(sys.argv[1], 'Contents/Info.plist').write_bytes(plistlib.dumps(info))
+            CFBundleLocalizations=sorted(file.stem for file in Path('../lang').glob('*.txt')),
+            # The command in the menu of a folder in the Finder, and a folder dropped on the icon.
+            NSServices=[dict(NSMenuItem=dict(default='Open in DiskEye'), NSMessage='openFolder', NSPortName='DiskEye',
+                             NSSendFileTypes=['public.folder', 'public.volume'],
+                             NSRequiredContext=dict(NSApplicationIdentifier='com.apple.finder'))],
+            CFBundleDocumentTypes=[dict(CFBundleTypeName='Folder', CFBundleTypeRole='Viewer', LSHandlerRank='Alternate',
+                                        LSItemContentTypes=['public.folder', 'public.volume'])])
+contents = Path(sys.argv[1], 'Contents')
+(contents / 'Info.plist').write_bytes(plistlib.dumps(info))
+for file in Path('../lang').glob('*.txt'):
+    for line in file.read_text(encoding='utf-8').splitlines():
+        key, _, text = line.partition(' = ')
+        if key == 'open_in':
+            folder = contents / 'Resources' / (file.stem + '.lproj')
+            folder.mkdir(exist_ok=True)
+            (folder / 'ServicesMenu.strings').write_bytes(plistlib.dumps({'Open in DiskEye': text}))
 PY
 export MACOSX_DEPLOYMENT_TARGET=$least
 # The core is most of the bytes a build writes. It is built again only when its

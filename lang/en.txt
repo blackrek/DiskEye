@@ -239,6 +239,10 @@ units_smaller = The numbers are smaller than in Finder.
 short_counts = Shorten file counts
 short_counts_on = {short} instead of {full}. Point at it to see the full number.
 short_counts_off = Shown in full: {full}.
+# The command in the menu of a folder in File Explorer and Finder.
+open_in = Open in DiskEye
+folder_menu = “Open in DiskEye” in the folder menu
+folder_menu_hint = On Windows 11 it is under “Show more options”.
 settings_reset = Settings have been reset
 settings_temporary = Settings last until you exit
 settings_no_target = Nothing is scanned at start

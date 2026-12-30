@@ -4,7 +4,7 @@ Stage 1 · proposal for Windows and macOS · [Register](requirements.md) · [Mai
 
 The goal is to open the program and choose the needed disk with one click. At the first start the disks and the folder choice button are visible at once. Settings open from the gear. A separate setting is needed if the user may have a lasting reason to change the behaviour.
 
-## One window and four rows
+## One window
 
 | Row | By default | Other options | When it takes effect |
 |---|---|---|---|
@@ -12,6 +12,7 @@ The goal is to open the program and choose the needed disk with one click. At th
 | Load on the computer | Automatically | Reduced | For new requests, including during a scan |
 | Update the map after a scan | On for an open map of an internal disk | Off | At once for the available map. Manual update remains |
 | Size units | As in File Explorer or Finder | The other count: by 1,000 on Windows, by 1,024 on a Mac | At once in all sizes, without reading again |
+| "Open in DiskEye" in the folder menu, on Windows | Off | On | At once in File Explorer. It is kept in the registry of the current user, not in the settings file, and "Reset settings" does not touch it |
 
 The path selection fields and connection permissions appear when needed. The OS choice, the example situations and the ready paths in the mockup serve to check the behaviour. In the application the user chooses a real folder or disk. Each change has a short label with the result. Saving is immediate, without a restart. Closing the settings and Esc return the focus to the main window. Esc in the settings does not stop the scan.
 

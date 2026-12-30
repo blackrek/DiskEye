@@ -332,11 +332,17 @@ static const NSSize mapMinimum=NSMakeSize(560,490);
     pulse=[NSTimer timerWithTimeInterval:.016 target:self selector:@selector(step:) userInfo:nil repeats:YES];
     [NSRunLoop.mainRunLoop addTimer:pulse forMode:NSRunLoopCommonModes];
 }
+// A folder dropped into the window is a choice of the user: the settings can open it at the next start.
+// A folder from the menu of the Finder, or dropped on the icon of the program, is opened once.
+-(void)open:(NSURL*)url chosen:(BOOL)chosen{
+    if(!url.isFileURL||!url.fileSystemRepresentation)return;
+    if(!pulse){initial=url.fileSystemRepresentation;return;}
+    u.start(url.fileSystemRepresentation,chosen);self.needsDisplay=YES;
+}
 -(NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender{return NSDragOperationCopy;}
 -(BOOL)performDragOperation:(id<NSDraggingInfo>)sender{
     NSURL* url=[sender.draggingPasteboard readObjectsForClasses:@[NSURL.class] options:@{NSPasteboardURLReadingFileURLsOnlyKey:@YES}].firstObject;
-    if(url&&url.fileSystemRepresentation){u.start(url.fileSystemRepresentation,true);self.needsDisplay=YES;return YES;}
-    return NO;
+    [self open:url chosen:YES];return url!=nil;
 }
 -(void)step:(NSTimer*)timer {
     double woke=stamp();
@@ -453,6 +459,16 @@ static void programMenu(){
 -(NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication*)sender{
     return [(DiskView*)self.window.contentView windowShouldClose:self.window]?NSTerminateNow:NSTerminateCancel;
 }
+// A folder that starts the program arrives before the window exists.
+-(void)application:(NSApplication*)sender openURLs:(NSArray<NSURL*>*)urls{
+    if(self.window){[(DiskView*)self.window.contentView open:urls.firstObject chosen:NO];[self.window makeKeyAndOrderFront:nil];}
+    else if(urls.firstObject.fileSystemRepresentation)initial=urls.firstObject.fileSystemRepresentation;
+}
+// The command in the menu of a folder in the Finder, declared as a service in Info.plist.
+-(void)openFolder:(NSPasteboard*)pasteboard userData:(NSString*)data error:(NSString**)error{
+    NSArray* urls=[pasteboard readObjectsForClasses:@[NSURL.class] options:@{NSPasteboardURLReadingFileURLsOnlyKey:@YES}];
+    if(urls.count){[self application:NSApp openURLs:urls];[NSApp activate];}
+}
 -(BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)sender{return YES;}
 -(void)applicationWillTerminate:(NSNotification*)notification{[(DiskView*)self.window.contentView finish];}
 -(void)applicationDidFinishLaunching:(NSNotification*)notification{
@@ -464,7 +480,7 @@ static void programMenu(){
     DiskView* view=[[DiskView alloc]initWithFrame:frame];self.window.contentView=view;self.window.delegate=view;
     [self.window makeFirstResponder:view];self.window.acceptsMouseMovedEvents=YES;
     if(hiddenTest){dispatch_async(dispatch_get_main_queue(),^{[view start];});return;}
-    programMenu();
+    programMenu();NSApp.servicesProvider=self;
     [view start];[self.window center];[self.window makeKeyAndOrderFront:nil];[NSApp activate];
 }
 @end

@@ -266,6 +266,7 @@ struct Canvas {
 #include "access.hpp"
 #include "win-space.hpp"
 #include "watch.hpp"
+#include "folder-menu.hpp"
 #include "probe.hpp"
 #pragma comment(lib,"shell32")
 #pragma comment(lib,"uuid")
@@ -627,6 +628,9 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show){
         int got=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY,p.x,p.y,0,a.hwnd,nullptr);
         DestroyMenu(menu);a.u.pressed=false;return got-1;
     };
+    a.u.menuShown=folder_menu::on;
+    a.u.showMenu=[](bool on){if(on)folder_menu::add(wide(T.open_in));else folder_menu::off();};
+    a.u.renamed=[]{folder_menu::refresh(wide(T.open_in));};
     // The settings are read on their own thread while the window is created.
     if(!a.probe.enabled){a.u.store=std::make_unique<Store>(settingsFile());a.u.autostart=argc<=1;}
     a.u.confirm=[&](const FileAction& job){
@@ -678,7 +682,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show){
         if(argc>=4){if(Path(argv[3])==L"--cancel")a.probe.cancelTest=true;else a.probe.second=argv[3];}
         a.draw();a.probe.init();a.u.start(argv[2]);
     }else{
-        if(argc>1)a.u.start(argv[1]);
+        if(argc>1)a.u.start(folder_menu::argument(argv[1]).c_str());
         // A slow profile folder does not hold the window: it opens with the usual frame.
         if(a.u.adoptPrefs(60)&&a.restorePlace()&&(show==SW_SHOWNORMAL||show==SW_SHOWDEFAULT))show=SW_SHOWMAXIMIZED;
         ShowWindow(hwnd,show);UpdateWindow(hwnd);SetTimer(hwnd,2,650,nullptr);

@@ -57,7 +57,7 @@ struct Item:Row {string label;};
 struct Drive{Path path;string label;string brief;B free=0;bool sized=false,folder=false,gone=false;B used=0,reserve=0;};
 struct Hit {int cmd=0;U id=none;bool operator==(const Hit&)const=default;};
 enum Cmd {Nothing,Open,Up,Pick,DriveBtn,Stop,Again,Issues,Prev,Next,Details,Home,Close,Back,More,Reveal,OnMap,CopyPath,Crumb,Earlier,Retry,Grant,Forward,CancelCheck,ScrollBar,Refine,LimitedMode,FullMode,Privacy,
-    Settings,SetLanguage,SetStart,SetLoad,SetLive,SetUnit,SetCount,PickTarget,SetConnect,ResetPrefs,UndoPrefs,TryAgain,Connect,Small};
+    Settings,SetLanguage,SetStart,SetLoad,SetLive,SetUnit,SetCount,SetFolders,PickTarget,SetConnect,ResetPrefs,UndoPrefs,TryAgain,Connect,Small};
 // The level of a row tells what it is: 0 is a line of the list, 1 to 6 a sector of that ring of the map,
 // then the full path of a line, the folder that owns shared data, and a step of the path to the open folder.
 constexpr U pathRow=16,ownerRow=17,crumbRow=18;
@@ -203,6 +203,11 @@ struct UI {
     // A native list of choices below a point of the window. Returns the chosen line or -1.
     std::function<int(const std::vector<string>&,int,double,double)> choice;
     std::function<bool(Path&)> pickSource;
+    // The command in the menu of folders: whether it is there, and a request to add or remove it.
+    // Without them the settings have no such row.
+    std::function<bool()> menuShown;
+    std::function<void(bool)> showMenu;
+    bool menuOn=false;
     // Answers about the source to open at the start, the source of the open map
     // and the source picked in the settings.
     std::shared_ptr<Lookup> lookup,remembering,fixing;
@@ -744,9 +749,11 @@ struct UI {
         case Pick:pick();break;
         case Settings:
             settingsOpen=!settingsOpen;undo.reset();targetFailed=false;reset();
+            if(settingsOpen&&menuShown)menuOn=menuShown();
             break;
         case SetLive:undo.reset();prefs.refresh=!prefs.refresh;savePrefs();break;
         case SetCount:undo.reset();prefs.exact=!prefs.exact;savePrefs();break;
+        case SetFolders:if(showMenu){showMenu(!menuOn);menuOn=menuShown();}break;
         case SetConnect:undo.reset();prefs.connect=!prefs.connect&&prefs.source.network;savePrefs();break;
         case SetLanguage:{
             auto codes=tongues();
@@ -1097,6 +1104,9 @@ struct UI {
             box(0,56,w,1,rule);
             double cw=std::min(w-32.,640.),x0=std::floor((w-cw)*.5),y=62,control=230;
             bool narrow=cw<500;
+            // In a low window the rows stand closer, so that the last one stays above its edge.
+            const double chosen=prefs.start!=FixedSource?0:!prefs.source.empty()&&prefs.source.network?94:58;
+            const double pitch=narrow?62:std::clamp(std::floor((h-104-chosen)/(showMenu?6:5)),49.,62.);
             // A rounded track of the given colour, for the switches.
             auto pill=[&](double px,double py,double pw,double ph,int col){
                 if constexpr(requires{ s.polygon((demo::Point*)nullptr,0,0,false); }){
@@ -1127,11 +1137,11 @@ struct UI {
                 if(y>62)box(x0,y,cw,1,rule);
                 bool below=narrow&&!tight;
                 double room=below?cw:cw-(tight?60:control+16);
-                text(name,x0,y+10,room,22,14,ink,true);
-                text(fitted(hint,12,room),x0,y+31,room,20,12,muted);
-                demo::Rect at=below?demo::Rect{x0,y+58,cw,32}:demo::Rect{x0+cw-control,y+15,control,32};
-                // In the lowest window the rows stand closer, so that the last one stays above its edge.
-                y+=below?100:h<530?57:62;
+                const double top=y+std::floor((pitch-42)*.5);
+                text(name,x0,top,room,22,14,ink,true);
+                text(fitted(hint,12,room),x0,top+21,room,20,12,muted);
+                demo::Rect at=below?demo::Rect{x0,y+58,cw,32}:demo::Rect{x0+cw-control,y+std::floor((pitch-32)*.5),control,32};
+                y+=below?100:pitch;
                 return at;
             };
             // The language stands beside the title, so that it is easy to find for one who cannot read the rest.
@@ -1174,6 +1184,10 @@ struct UI {
             constexpr B sample=1549451;
             at=line(T.short_counts,say(prefs.exact?T.short_counts_off:T.short_counts_on,{{"short",brief(sample)},{"full",num(sample)}}),true);
             toggle(x0+cw-38,at.y+6,!prefs.exact,{SetCount});
+            if(showMenu){
+                at=line(T.folder_menu,T.folder_menu_hint,true);
+                toggle(x0+cw-38,at.y+6,menuOn,{SetFolders});
+            }
             box(x0,y,cw,1,rule);
             string saved=undo?T.settings_reset:!keptPrefs()?T.settings_temporary:
                 prefs.start==FixedSource&&prefs.source.empty()?T.settings_no_target:T.settings_saved;
