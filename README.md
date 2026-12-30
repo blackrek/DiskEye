@@ -13,7 +13,23 @@ See what takes up space on your disk, drawn as a circular map. For Windows and m
 
 The interface speaks English and Russian and takes the language from the system. You can choose another one in the settings. A new language is [one text file](lang/README.md).
 
-## Download
+## Install
+
+Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/blackrek/DiskEye/main/install-win.ps1 | iex
+```
+
+Mac, in Terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/blackrek/DiskEye/main/install-mac.sh | sh
+```
+
+The command always installs the latest release and checks the file before that. Run it again to update.
+
+You can also download the program yourself:
 
 | System | File |
 |---|---|
@@ -21,7 +37,7 @@ The interface speaks English and Russian and takes the language from the system.
 | Mac with Apple silicon, macOS 26 or later | [DiskEye-mac.zip](https://github.com/blackrek/DiskEye/releases/latest/download/DiskEye-mac.zip) |
 | Mac with Intel, macOS 11 or later | [DiskEye-mac-intel.zip](https://github.com/blackrek/DiskEye/releases/latest/download/DiskEye-mac-intel.zip) |
 
-The program has no paid signature, so the system shows a warning the first time you open it. The [installation guide](docs/install.md) explains what to click.
+The program has no paid signature, so the system shows a warning when you open a file downloaded with a browser. The [installation guide](docs/install.md) explains what to click.
 
 ## Build
 

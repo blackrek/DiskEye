@@ -2,9 +2,29 @@
 
 ## Windows
 
-Download [DiskEye.exe](https://github.com/blackrek/DiskEye/releases/latest/download/DiskEye.exe) and run it. There is nothing to install. It needs Windows 10 or 11, x64. It was tested on Windows 11.
+DiskEye needs Windows 10 or 11, x64. It was tested on Windows 11.
+
+### With one command
+
+Open **PowerShell** and run:
+
+```powershell
+irm https://raw.githubusercontent.com/blackrek/DiskEye/main/install-win.ps1 | iex
+```
+
+The command downloads the latest release, checks its checksum, puts the program into `%LOCALAPPDATA%\Programs\DiskEye`, adds it to the Start menu and opens it. It needs no administrator rights. Windows shows no warning this way. Run the same command to update the program.
+
+To remove DiskEye, delete that folder, the shortcut in the Start menu and the settings in `%LOCALAPPDATA%\DiskEye`.
+
+### From a browser
+
+Download [DiskEye.exe](https://github.com/blackrek/DiskEye/releases/latest/download/DiskEye.exe) and run it. There is nothing to install.
 
 The first time, Windows may show a blue window, "Windows protected your PC", because the program has no paid signature. Click **More info**, then **Run anyway**.
+
+### If Windows blocks the program
+
+On some computers with Windows 11 **Smart App Control** is on. It blocks programs without a signature that Windows does not know yet, and there is no button to run them anyway.
 
 ## Mac
 
