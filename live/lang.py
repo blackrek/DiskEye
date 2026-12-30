@@ -85,7 +85,7 @@ def main():
     out.append('};\n')
     target, text = here / 'lang.inc', '\n'.join(out)
     if not target.exists() or target.read_text(encoding='utf-8') != text:
-        target.write_text(text, encoding='utf-8', newline='\n')
+        target.write_bytes(text.encode('utf-8'))
     print('languages: ' + ', '.join(languages))
 
 

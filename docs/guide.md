@@ -76,6 +76,8 @@ The settings are in `%LOCALAPPDATA%\DiskEye\settings.txt` on Windows and in `~/L
 
 ## On a Mac
 
+![Start screen on a Mac](img/start-mac.png)
+
 - **Available folders** skips personal folders, so that the system does not ask about each of them. You can choose any of them separately.
 - **Full scan** reads everything it is allowed to. **Set up access…** opens the system settings where you turn on full access.
 - The startup disk consists of two volumes, one for the system and one for data. The map shows them as one disk, like Finder.
