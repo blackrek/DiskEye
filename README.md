@@ -11,7 +11,7 @@ See what takes up space on your disk, drawn as a circular map. For Windows and m
 - Show a file in File Explorer or Finder, move it to the bin, or delete it.
 - One small program: under 1 MB on Windows, about 1 MB on a Mac. No installer, no ads, nothing is sent anywhere.
 
-The interface speaks English and Russian and takes the language from the system. You can choose another one in the settings. A new language is [one text file](lang/README.md).
+The interface speaks English and Russian and takes the language from the system. You can choose another one in the settings. A new language is [one text file](lang/README.md). The window is light or dark, like the system.
 
 ## Install
 

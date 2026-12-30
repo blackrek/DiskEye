@@ -71,6 +71,7 @@ The button with sliders at the top right, Ctrl+, or ⌘,.
 | Setting | Default | Other choices |
 |---|---|---|
 | Language, at the top | System language | English, Russian and your own [language file](../lang/README.md) |
+| Theme, at the top | System theme | Light, dark |
 | At start | Show the disks | The system disk, the last disk or folder, a chosen disk or folder |
 | Load on the computer | Automatic | Reduced: one thread reads the disk |
 | Update the map after a scan | On | Off: the map changes only when you refresh it |

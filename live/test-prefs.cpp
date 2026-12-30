@@ -33,7 +33,7 @@ template<class Done> static bool wait(UI& ui,Done done,double ms=12000){
 }
 static bool scanned(UI& ui){return ui.session&&ui.ready&&!ui.waiting&&ui.info.state==1;}
 static void file(){
-    Prefs p;p.start=FixedSource;p.low=true;p.refresh=false;p.otherUnits=true;p.exact=true;p.connect=true;
+    Prefs p;p.start=FixedSource;p.low=true;p.refresh=false;p.otherUnits=true;p.exact=true;p.connect=true;p.theme=DarkTheme;
 #ifdef _WIN32
     p.source={L"\\\\server\\share\\folder 100%",7,8,9,true,true};
 #else
@@ -235,6 +235,32 @@ static void folderMenu(){
     for(auto path:{L"C:\\",L"C:\\a b\\c",L"\\\\server\\share\\"})EXPECT(given(path)==path);
 }
 #endif
+// Words are readable on their ground in both themes, and the window follows the system or the settings.
+static void themes(){
+    struct Pair{const char* name;Tint words,ground;};
+    const Tint letters{white,white};
+    const Pair pairs[]={{"ink",ink,paper},{"ink on a bar",ink,pane},{"ink, chosen",ink,selected},{"ink, row",ink,lit},{"muted",muted,paper},{"muted on a bar",muted,pane},
+        {"blue",blue,paper},{"blue, chosen",blue,selected},{"deep",deep,paper},{"violet",violet,paper},{"violet, row",violet,lit},{"amber",amber,paper},
+        {"red",red,paper},{"red on red",red,blush},{"red, pointed",red,deepBlush},{"button",letters,solid},{"button, pointed",letters,deepSolid},
+        {"hint",letters,bubble},{"not on the map",blankName,blank}};
+    auto contrast=[](int a,int b){double x=luminance(a),y=luminance(b);return (std::max(x,y)+.05)/(std::min(x,y)+.05);};
+    for(bool night:{false,true})for(auto& p:pairs){
+        dark=night;
+        double got=contrast(p.words,p.ground);
+        if(got<4.5){std::cout<<"FAILED contrast of "<<p.name<<(night?" (dark): ":": ")<<got<<std::endl;++failures;}
+    }
+    dark=false;
+    UI ui;int dressed=0;
+    ui.dressed=[&]{++dressed;};
+    ui.wear();EXPECT(!dark&&dressed==1);
+    ui.systemDark=true;ui.wear();ui.wear();EXPECT(dark&&int(paper)==paper.night&&dressed==2);
+    int answer=LightTheme;
+    ui.choice=[&](const std::vector<string>& items,int,double,double){EXPECT(items.size()==3);return answer;};
+    ui.activate({SetTheme});EXPECT(!dark&&dressed==3&&ui.usual().theme==LightTheme);
+    ui.systemDark=false;ui.wear();EXPECT(!dark&&dressed==3);
+    answer=DarkTheme;ui.activate({SetTheme});EXPECT(dark&&dressed==4);
+    answer=SystemTheme;ui.activate({SetTheme});EXPECT(!dark&&dressed==5);
+}
 static void launch(const fs::path& folder){
     auto name=native(folder/"launch.txt");
     auto source=folder/"source";fs::create_directories(source/"inside");
@@ -884,7 +910,7 @@ static void moving(){
         GetObjectW(out.bitmap,sizeof(one),&one);GetObjectW(fresh.bitmap,sizeof(two),&two);
         auto p=static_cast<DWORD*>(one.dsBm.bmBits),q=static_cast<DWORD*>(two.dsBm.bmBits);
         size_t wrong=0,dark=0;
-        for(size_t i=0;i<size_t(a.w)*a.h;++i){wrong+=(p[i]&0xffffff)!=(q[i]&0xffffff);dark+=(p[i]&0xffffff)==DWORD(ink);}
+        for(size_t i=0;i<size_t(a.w)*a.h;++i){wrong+=(p[i]&0xffffff)!=(q[i]&0xffffff);dark+=(p[i]&0xffffff)==DWORD(bubble);}
         EXPECT(wrong==0&&dark>size_t(a.hint.w)*a.hint.h/2);
         a.u.session=nullptr;DestroyWindow(a.hwnd);a.hwnd=nullptr;
     }
@@ -925,6 +951,14 @@ static void menus(){
         NSMenu* menu=[view menuFor:t];
         EXPECT(menu.numberOfItems==6);
         for(NSMenuItem* row in menu.itemArray)EXPECT(row.separatorItem||(row.image&&row.enabled==(row.tag!=Trash&&row.tag!=Erase)));
+        // The window follows the appearance of the application, which is that of the system.
+        [NSApplication sharedApplication];
+        for(NSAppearanceName name in @[NSAppearanceNameDarkAqua,NSAppearanceNameAqua]){
+            NSApp.appearance=[NSAppearance appearanceNamed:name];
+            [view viewDidChangeEffectiveAppearance];
+            EXPECT(dark==(name==NSAppearanceNameDarkAqua));
+        }
+        NSApp.appearance=nil;dark=false;
     }
 }
 #endif
@@ -986,7 +1020,10 @@ static void shots(const fs::path& folder){
     UI ui;ui.prefs.language=language;
     ui.store=std::make_unique<Store>(native(folder/("shots-"+language+".txt")));
     wait(ui,[&]{return !ui.store->loading();},3000);
-    ui.prefs.language=language;ui.applyPrefs();
+    ui.prefs.language=language;
+    // The pictures of the dark window are asked for with DISK_STUDY_THEME.
+    if(std::getenv("DISK_STUDY_THEME"))ui.prefs.theme=DarkTheme;
+    ui.applyPrefs();
 #ifdef _WIN32
     ui.drives.push_back({L"C:\\","System (C:)","C:",144*giga,true});
     ui.drives.push_back({L"D:\\","Archive (D:)","D:",665300000000ULL,true});
@@ -1129,7 +1166,7 @@ int main(int argc,char** argv){
     auto folder=fs::canonical(fs::temp_directory_path())/("diskeye-test-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(folder);
     languages(folder);
-    file();units();store(folder);panel(folder);launch(folder);behaviour(folder);row(folder);invitation(folder);map(folder);disks();
+    file();themes();units();store(folder);panel(folder);launch(folder);behaviour(folder);row(folder);invitation(folder);map(folder);disks();
 #ifdef _WIN32
     folderMenu();answer();moving();
 #endif

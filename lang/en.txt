@@ -204,6 +204,9 @@ refine_size = Refine size
 
 # Settings.
 settings = Settings
+theme_system = System theme
+theme_light = Light theme
+theme_dark = Dark theme
 system_language = System language
 at_start = At start
 start_disks = Show the disks

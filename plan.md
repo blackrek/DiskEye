@@ -10,4 +10,4 @@ The current version is 0.9. It works on Windows 11 and macOS 27. The tests also 
 
 ## Later
 
-- **Dark theme.**
+- **Sign the Windows program** through [SignPath Foundation](https://signpath.org/terms.html), free for open source. They ask for a project with a verifiable reputation, so apply when the program has users. The signature names SignPath Foundation as the publisher, and a person confirms every release by hand.

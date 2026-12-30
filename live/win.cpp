@@ -260,6 +260,7 @@ struct Canvas {
 };
 
 #include <shobjidl.h>
+#include <dwmapi.h>
 #include <shlobj.h>
 #include <sherrors.h>
 #include <shellapi.h>
@@ -270,6 +271,7 @@ struct Canvas {
 #include "probe.hpp"
 #pragma comment(lib,"shell32")
 #pragma comment(lib,"uuid")
+#pragma comment(lib,"dwmapi")
 using namespace live;
 // Names and free space of the given disks. Network disks are left alone: nothing connects
 // before the user asks. A drive without a disk in it keeps its letter and stays unmeasured.
@@ -296,6 +298,29 @@ static std::vector<Drive> measureDisks(const std::vector<Path>& roots){
     }
     SetThreadErrorMode(mode,nullptr);
     return found;
+}
+// Whether the applications are dark in the settings of Windows.
+static bool darkSystem(){
+    DWORD light=1,size=sizeof(light);
+    RegGetValueW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        L"AppsUseLightTheme",RRF_RT_REG_DWORD,nullptr,&light,&size);
+    return !light;
+}
+// The title bar and the menus follow the theme of the window. The menus have no documented call for it: this one has
+// been in Windows since version 1903 under a number without a name. Where it is missing, the menus stay light.
+static void dressWindow(HWND hwnd){
+    BOOL on=dark;
+    DwmSetWindowAttribute(hwnd,DWMWA_USE_IMMERSIVE_DARK_MODE,&on,sizeof(on));
+    OSVERSIONINFOW version{sizeof(version)};
+    using Version=LONG(WINAPI*)(OSVERSIONINFOW*);
+    auto ask=(Version)GetProcAddress(GetModuleHandleW(L"ntdll.dll"),"RtlGetVersion");
+    if(!ask||ask(&version)||version.dwBuildNumber<18362)return;
+    static HMODULE themes=LoadLibraryExW(L"uxtheme.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if(!themes)return;
+    using Mode=int(WINAPI*)(int);using Flush=void(WINAPI*)();
+    enum{ForceDark=2,ForceLight=3};
+    if(auto mode=(Mode)GetProcAddress(themes,MAKEINTRESOURCEA(135)))mode(on?ForceDark:ForceLight);
+    if(auto flush=(Flush)GetProcAddress(themes,MAKEINTRESOURCEA(136)))flush();
 }
 struct Main {
     UINT interval=16;
@@ -339,7 +364,7 @@ struct Main {
             if(end>x)FillRect(dc,&r,brush);
             DeleteObject(brush);
         };
-        fill(0,a,UI::stripTrack);fill(a,b,blue);fill(b,w,UI::stripTrack);
+        fill(0,a,track);fill(a,b,blue);fill(b,w,track);
         ExcludeClipRect(dc,at.left,at.top,at.right,at.bottom);
     }
     // Every pixel is written once, so the hint and the strip move without flicker.
@@ -539,6 +564,9 @@ LRESULT CALLBACK dispatchLive(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         else if(u.busy())a->moveStrip();
         return 0;
     }
+    case WM_SETTINGCHANGE:
+        if(lp&&!wcscmp((const wchar_t*)lp,L"ImmersiveColorSet")){u.systemDark=darkSystem();u.wear();redraw();}
+        break;
     case WM_DEVICECHANGE:a->drives();redraw();break;
     case Main::disksMeasured:if(a->measured((std::vector<Drive>*)lp))redraw();return 0;
     case WM_ACTIVATEAPP:if(wp)a->measure();break;
@@ -676,6 +704,10 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show){
     auto hwnd=CreateWindowW(cls.lpszClassName,L"DiskEye",WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT,CW_USEDEFAULT,rect.right-rect.left,rect.bottom-rect.top,nullptr,nullptr,inst,&a);
     if(!hwnd)return 3;
+    if(!a.probe.enabled){
+        a.u.dressed=[&]{dressWindow(a.hwnd);};
+        a.u.systemDark=darkSystem();a.u.wear();
+    }
     a.u.sizeDisks=[&]{a.measure();};
     a.drives();DragAcceptFiles(hwnd,TRUE);
     if(a.probe.enabled){

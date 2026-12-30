@@ -57,7 +57,7 @@ struct Item:Row {string label;};
 struct Drive{Path path;string label;string brief;B free=0;bool sized=false,folder=false,gone=false;B used=0,reserve=0;};
 struct Hit {int cmd=0;U id=none;bool operator==(const Hit&)const=default;};
 enum Cmd {Nothing,Open,Up,Pick,DriveBtn,Stop,Again,Issues,Prev,Next,Details,Home,Close,Back,More,Reveal,OnMap,CopyPath,Crumb,Earlier,Retry,Grant,Forward,CancelCheck,ScrollBar,Refine,LimitedMode,FullMode,Privacy,
-    Settings,SetLanguage,SetStart,SetLoad,SetLive,SetUnit,SetCount,SetFolders,PickTarget,SetConnect,ResetPrefs,UndoPrefs,TryAgain,Connect,Small};
+    Settings,SetTheme,SetLanguage,SetStart,SetLoad,SetLive,SetUnit,SetCount,SetFolders,PickTarget,SetConnect,ResetPrefs,UndoPrefs,TryAgain,Connect,Small};
 // The level of a row tells what it is: 0 is a line of the list, 1 to 6 a sector of that ring of the map,
 // then the full path of a line, the folder that owns shared data, and a step of the path to the open folder.
 constexpr U pathRow=16,ownerRow=17,crumbRow=18;
@@ -229,8 +229,18 @@ struct UI {
         if(session)live_spot(session,anchor,spot);
         if(renamed)renamed();
     }
+    // Whether the system is dark, told by the shell, and what the shell does when the theme of the window changes.
+    bool systemDark=false;
+    std::function<void()> dressed;
+    std::optional<U> worn;
+    void wear(){
+        dark=prefs.theme==SystemTheme?systemDark:prefs.theme==DarkTheme;
+        const U now=prefs.theme*2+dark;
+        if(worn==now)return;
+        worn=now;if(dressed)dressed();
+    }
     void applyPrefs(){
-        talk();
+        talk();wear();
         binaryUnits=systemBinary!=prefs.otherUnits;live_load(prefs.low);
         if(session)live_watch(session,prefs.refresh);
     }
@@ -755,6 +765,12 @@ struct UI {
         case SetCount:undo.reset();prefs.exact=!prefs.exact;savePrefs();break;
         case SetFolders:if(showMenu){showMenu(!menuOn);menuOn=menuShown();}break;
         case SetConnect:undo.reset();prefs.connect=!prefs.connect&&prefs.source.network;savePrefs();break;
+        case SetTheme:{
+            const char* names[]={T.theme_system,T.theme_light,T.theme_dark};
+            int got=ask(a,{names[0],names[1],names[2]},int(prefs.theme));
+            if(got<0||got==int(prefs.theme))break;
+            undo.reset();prefs.theme=U(got);savePrefs();break;
+        }
         case SetLanguage:{
             auto codes=tongues();
             std::vector<string> names{T.system_language};
@@ -955,13 +971,14 @@ struct UI {
         std::array<demo::Point,26> shape;
         if(plate){
             for(int i=0;i<20;++i)shape[i]={x+9.5*std::sin(turn*i/20),y-9.5*std::cos(turn*i/20)};
-            s.polygon(shape.data(),20,paper,false);
+            s.polygon(shape.data(),20,white,false);
         }
         int n=0;
         for(int i=0;i<=12;++i){double t=turn*(.75+i/24.);shape[n++]={x+3.7*std::sin(t),y-1.2-3.7*std::cos(t)};}
         for(int i=12;i>=0;--i){double t=turn*(.75+i/24.);shape[n++]={x+2.1*std::sin(t),y-1.2-2.1*std::cos(t)};}
-        s.polygon(shape.data(),n,0xb82442,false);
-        rounded(s,{x-4.5,y-1.5,9,7},1.5,0xb82442);
+        const int col=plate?red.day:int(red);
+        s.polygon(shape.data(),n,col,false);
+        rounded(s,{x-4.5,y-1.5,9,7},1.5,col);
     }
     // The hint beside the pointer. It is drawn apart from the map, so that a window can move it over a finished picture.
     struct Tip{string path,amount,note,lock;double w=0,h=0;};
@@ -1010,10 +1027,10 @@ struct UI {
     }
     // The name of a disk or a folder in the row. The home folder has a name of the language.
     static string called(const Drive& d){return d.folder&&d.label.empty()?T.my_folder:d.label;}
-    // The settings as they are before any change. The language and the look of the window are not among them.
+    // The settings as they are before any change. The language, the theme and the look of the window are not among them.
     Prefs usual()const{
         Prefs fresh;
-        fresh.language=prefs.language;fresh.window=prefs.window;fresh.listHidden=prefs.listHidden;fresh.listWidth=prefs.listWidth;
+        fresh.language=prefs.language;fresh.theme=prefs.theme;fresh.window=prefs.window;fresh.listHidden=prefs.listHidden;fresh.listWidth=prefs.listWidth;
         return fresh;
     }
     // A scan or a check that is still going on.
@@ -1027,7 +1044,6 @@ struct UI {
     // The strip of the work in progress stands at the top of the status bar. It moves between the pictures of the map,
     // so a window draws it by itself. The found part grows smoothly, and an unknown one is a piece that runs along.
     static constexpr double stripHeight=4;
-    static constexpr int stripTrack=0xd3def3;
     double stripShown=0,stripAt=0;
     std::pair<double,double> strip(double now){
         double done=progress(),passed=std::clamp(now-stripAt,0.,1000.);
@@ -1042,7 +1058,7 @@ struct UI {
     }
     template<class Surface>void paintStrip(Surface& s,demo::Rect at,double now){
         auto [from,to]=strip(now);
-        s.box(at,stripTrack);
+        s.box(at,track);
         if(to>from)s.box({at.x+at.w*from,at.y,at.w*(to-from),at.h},blue);
     }
     demo::Rect stripPlace()const{return {0,h-foot,w,stripHeight};}
@@ -1051,14 +1067,14 @@ struct UI {
             pointerY+23+tip.h<h-8?pointerY+21:pointerY-tip.h-14,tip.w,tip.h};
     }
     template<class Surface>void paintTip(Surface& s,demo::Rect at)const{
-        s.box(at,ink);
+        s.box(at,bubble);
         auto line=[&](const string& str,double x,double y,double hh,int sz,int col,bool bold){
             s.text(str,demo::Rect{at.x+x,at.y+y,at.w-x-11,hh},sz,col,bold,0);
         };
-        line(tip.path,13,5,24,14,paper,true);
+        line(tip.path,13,5,24,14,white,true);
         line(tip.amount,13,27,28,16,0xaddaff,true);
         if(!tip.note.empty())line(tip.note,13,54,22,13,0xc5d0e0,false);
-        if(!tip.lock.empty()){padlock(s,at.x+22.5,at.y+tip.h-19,true);line(tip.lock,40,tip.h-30,22,13,paper,false);}
+        if(!tip.lock.empty()){padlock(s,at.x+22.5,at.y+tip.h-19,true);line(tip.lock,40,tip.h-30,22,13,white,false);}
     }
     // A window that moves the hint and the strip by itself asks for the picture without them.
     template<class Surface>void paint(Surface& s,bool withTip=true){
@@ -1071,9 +1087,9 @@ struct UI {
         // The main button is filled. Any other one is white in a thin frame.
         auto button=[&](string str,double x,double y,double ww,Hit action,bool main=false,bool on=false){
             bool hot=hover==action;
-            if(main)round(x,y,ww,32,hot?0x1648ab:blue);
-            else{round(x,y,ww,32,on?0xc3d3f0:rule);round(x+1,y+1,ww-2,30,hot||on?selected:paper,6);}
-            text(str,x+3,y,ww-6,32,13,main?paper:on||hot?blue:ink,true,1);
+            if(main)round(x,y,ww,32,hot?deepSolid:solid);
+            else{round(x,y,ww,32,on?edge:rule);round(x+1,y+1,ww-2,30,hot||on?selected:paper,6);}
+            text(str,x+3,y,ww-6,32,13,main?white:on||hot?int(blue):int(ink),true,1);
             zones.push_back({{x,y,ww,32},action});
         };
         box(0,0,w,h,paper);
@@ -1099,14 +1115,14 @@ struct UI {
             return value+"…";
         };
         if constexpr(fullSurface<Surface>)if(settingsOpen){
-            text(T.settings,20,12,w-300,32,18,ink,true);
+            text(fitted(T.settings,18,w-416),20,12,w-416,32,18,ink,true);
             button("×",w-45,12,31,{Settings});
             box(0,56,w,1,rule);
             double cw=std::min(w-32.,640.),x0=std::floor((w-cw)*.5),y=62,control=230;
             bool narrow=cw<500;
             // In a low window the rows stand closer, so that the last one stays above its edge.
-            const double chosen=prefs.start!=FixedSource?0:!prefs.source.empty()&&prefs.source.network?94:58;
-            const double pitch=narrow?62:std::clamp(std::floor((h-104-chosen)/(showMenu?6:5)),49.,62.);
+            const double source=prefs.start!=FixedSource?0:!prefs.source.empty()&&prefs.source.network?94:58;
+            const double pitch=narrow?62:std::clamp(std::floor((h-104-source)/(showMenu?6:5)),49.,62.);
             // A rounded track of the given colour, for the switches.
             auto pill=[&](double px,double py,double pw,double ph,int col){
                 if constexpr(requires{ s.polygon((demo::Point*)nullptr,0,0,false); }){
@@ -1117,8 +1133,8 @@ struct UI {
                 }else box(px,py,pw,ph,col);
             };
             auto toggle=[&](double px,double py,bool on,Hit action){
-                pill(px,py,36,20,on?blue:0x8a97ab);
-                pill(on?px+19:px+3,py+3,14,14,paper);
+                pill(px,py,36,20,on?solid:idle);
+                pill(on?px+19:px+3,py+3,14,14,white);
                 zones.push_back({{px-8,py-6,52,32},action});
             };
             auto select=[&](demo::Rect at,string value,Hit action){
@@ -1144,8 +1160,10 @@ struct UI {
                 y+=below?100:pitch;
                 return at;
             };
-            // The language stands beside the title, so that it is easy to find for one who cannot read the rest.
-            select({w-249,12,190,32},prefs.language.empty()?T.system_language:tongueName(prefs.language),{SetLanguage});
+            // The language and the theme stand beside the title, so that they are easy to find for one who cannot read the rest.
+            const char* themes[]={T.theme_system,T.theme_light,T.theme_dark};
+            select({w-385,12,160,32},themes[prefs.theme],{SetTheme});
+            select({w-217,12,162,32},prefs.language.empty()?T.system_language:tongueName(prefs.language),{SetLanguage});
             const char* starts[]={T.start_disks,T.start_system,T.start_last,T.start_fixed};
             string hint=T.start_disks_hint;
             if(prefs.start==SystemDisk){
@@ -1164,8 +1182,8 @@ struct UI {
             if(prefs.start==FixedSource){
                 bool net=!prefs.source.empty()&&prefs.source.network;
                 double hh=(narrow?84:48)+(net?36:0);
-                box(x0,y,cw,hh,0xf7f9fc);
-                text(targetFailed?T.target_failed:T.target,x0+12,y+8,narrow?cw-24:cw-control-36,32,13,targetFailed?0xa53826:ink);
+                box(x0,y,cw,hh,pane);
+                text(targetFailed?T.target_failed:T.target,x0+12,y+8,narrow?cw-24:cw-control-36,32,13,targetFailed?red:ink);
                 string value=fixing?T.checking:prefs.source.empty()?T.choose:shown(prefs.source.path);
                 select(narrow?demo::Rect{x0+12,y+44,cw-24,32}:demo::Rect{x0+cw-control-12,y+8,control,32},value,{PickTarget});
                 if(net){
@@ -1196,7 +1214,7 @@ struct UI {
             text(saved,x0,y+8,cw-wayWidth-10,32,12,muted);
             if(undo||!(usual()==prefs)){
                 Hit action{undo?UndoPrefs:ResetPrefs};
-                text(way,x0+cw-wayWidth,y+8,wayWidth,32,13,hover==action?0x1648ab:blue,false,2);
+                text(way,x0+cw-wayWidth,y+8,wayWidth,32,13,hover==action?deep:blue,false,2);
                 zones.push_back({{x0+cw-wayWidth,y+8,wayWidth,32},action});
             }
             return;
@@ -1206,7 +1224,7 @@ struct UI {
         auto icon=[&](const string& glyph,double x,Hit action,bool enabled){
             bool hot=enabled&&hover==action;
             if(hot)round(x,10,33,32,selected);
-            if(!glyph.empty())text(glyph,x,10,33,32,16,!enabled?0xb4bfcf:hot?blue:ink,false,1);
+            if(!glyph.empty())text(glyph,x,10,33,32,16,!enabled?faint:hot?blue:ink,false,1);
             if(enabled)zones.push_back({{x,10,33,32},action});
             return hot?blue:ink;
         };
@@ -1270,7 +1288,7 @@ struct UI {
                     Hit tab{DriveBtn,i};
                     bool current=session&&d.path==path,hot=hover==tab,strong=current||framed;
                     if(current&&!d.gone){opened=d;opened.gone=true;}
-                    if(framed){round(x,y,ww,32,hot?0xc3d3f0:rule);round(x+1,y+1,ww-2,30,hot?selected:paper,6);}
+                    if(framed){round(x,y,ww,32,hot?edge:rule);round(x+1,y+1,ww-2,30,hot?selected:paper,6);}
                     else if(current||hot)round(x,y,ww,32,selected);
                     if(current)box(x+5,y+30,ww-10,2,blue);
                     int col=current||hot?blue:ink;
@@ -1365,10 +1383,10 @@ struct UI {
                 y+=26;
                 double x0=std::floor((w-56-words)*.5),tx=x0+56,ty=y+std::max(0.,(40-lines)*.5);
                 if(failed){
-                    round(x0,y,40,40,0xfff0f3,9);
-                    box(x0+18.5,y+10,3,13,0xb82442);box(x0+18.5,y+26.5,3,3.5,0xb82442);
+                    round(x0,y,40,40,blush,9);
+                    box(x0+18.5,y+10,3,13,red);box(x0+18.5,y+26.5,3,3.5,red);
                 }else sign(true,x0+2,y+7,2.4,ink);
-                text(head,tx,ty,words+4,24,16,failed?0xa53826:ink,true);
+                text(head,tx,ty,words+4,24,16,failed?red:ink,true);
                 if(!place.empty())text(place,tx,ty+24,words+4,22,13,muted);
                 if(!advice.empty())text(advice,tx,ty+lines-22,words+4,22,13,ink);
                 if(act.cmd)button(actLabel,tx,ty+lines+12,actWidth,act);
@@ -1482,11 +1500,11 @@ struct UI {
                 auto push=[&](double t,double rr){pts[count++]={cx+rr*std::sin(turn*t),cy-rr*std::cos(turn*t)};};
                 for(int i=0;i<=n;++i)push(a.a+gap+(a.b-a.a-2*gap)*i/n,ro);
                 for(int i=n;i>=0;--i)push(a.a+gap+(a.b-a.a-2*gap)*i/n,ri);
-                bool rest=a.kind==unread;
-                int base=rest?0xecf0f5:a.kind==9?0x7841c0:a.kind==10?0xcfd9e7:tone(double(a.size)/whole);
-                bool flat=rest||a.kind==10;
+                bool unseen=a.kind==unread;
+                int base=unseen?int(blank):a.kind==9?violet.day:a.kind==10?int(crumbs):tone(double(a.size)/whole);
+                bool flat=unseen||a.kind==10;
                 s.polygon(pts.data(),count,flat?base:blend(paper,base,ringShade(a.level,a.id,false)),aim(a)==hover);
-                if(rest){
+                if(unseen){
                     // Thin slanted stripes mark the space that is not on the map. A stripe is laid out
                     // by radius and angle, cut at the ends of the sector, and only then drawn.
                     double low=ri+1.5,high=ro-1.5,mid=(ri+ro)*.5;
@@ -1510,7 +1528,7 @@ struct UI {
                         if(corners<3)continue;
                         demo::Point stripe[8];
                         for(int i=0;i<corners;++i)stripe[i]={cx+shape[i].r*std::sin(shape[i].t),cy-shape[i].r*std::cos(shape[i].t)};
-                        s.polygon(stripe,corners,0xc9d3e0,false);
+                        s.polygon(stripe,corners,stripes,false);
                     }
                 }
                 // A sector of the first ring may carry a lock. The name comes first: the lock takes a place clear of it,
@@ -1524,14 +1542,14 @@ struct UI {
                     return bool(spot);
                 };
                 if constexpr(requires{ s.folderLabel(a.label,LabelArea{},cx,cy,13,false,ink); }){
-                    if((a.kind==1||a.kind==0||a.kind==9||rest)&&thick>=22&&(a.b-a.a)*turn*ro>=24){
+                    if((a.kind==1||a.kind==0||a.kind==9||unseen)&&thick>=22&&(a.b-a.a)*turn*ro>=24){
                         auto at=a.label.rfind(char(reader::sep));
-                        auto name=rest?a.label:a.kind==9?string(T.shared_files):a.label.substr(at==string::npos?0:at+1);
+                        auto name=unseen?a.label:a.kind==9?string(T.shared_files):a.label.substr(at==string::npos?0:at+1);
                         if(name.empty()||name.find_first_of("\r\n\t")!=string::npos){if(locked)lockBeside(nullptr);continue;}
-                        if(rest){s.folderLabel(name,area,cx,cy,12,false,0x44546c);continue;}
+                        if(unseen){s.folderLabel(name,area,cx,cy,12,false,blankName);continue;}
                         int size=thick>=36?14:thick>=29?13:12;
                         // Letters are white on a dark sector and dark on a light one, the same for the whole ring.
-                        int letters=luminance(blend(paper,base,ringShade(a.level,a.id,true)))<.205?paper:0x101d30;
+                        int letters=luminance(blend(paper,base,ringShade(a.level,a.id,true)))<.205?white:0x101d30;
                         // The whole name, then the whole name in small letters, the same along the radius,
                         // then as much of it as fits.
                         struct Way{int size;bool trim,radial;};
@@ -1603,7 +1621,7 @@ struct UI {
                 for(auto& e:arcs)if(e.id==branch&&e.level==1){outside=&e;break;}
             }
             if(outside){
-                box(l,top,span,41,0xd3e5ff);box(l,top,4,41,blue);
+                box(l,top,span,41,lit);box(l,top,4,41,blue);
                 auto name=outside->label.substr(outside->label.rfind(char(reader::sep))+1);
                 text(shorten(name,int((span-124)/7.3)),l+16,top,span-118,41,14,ink,true);
                 text(bytes(outside->size),w-105,top,88,41,13,ink,true,2);
@@ -1617,9 +1635,9 @@ struct UI {
                 auto& e=list[i];double y=top+41+i*39-std::round(shift);
                 // The row of the pointed sector, or the rows of the small entries of this folder.
                 bool hot=hover==Hit{Small,info.root}?page+i>=sectors():(hover.cmd==Open||hover.cmd==Small)&&e.id==branch;
-                if(hot){box(l,y,span,39,0xd3e5ff);box(l,y,4,39,blue);}
+                if(hot){box(l,y,span,39,lit);box(l,y,4,39,blue);}
                 auto kind=e.kind;
-                int col=kind==9||kind==8||kind==2?0x7841c0:kind>=3?0xb75c15:ink;
+                int col=kind==9||kind==8||kind==2?violet:kind>=3?amber:ink;
                 string tag=kind==1?"›  ":kind==8?"↗  ":kind==2?"↪  ":kind>=3&&kind<=7?"!  ":"";
                 string label=e.label.empty()?desc[i].label:e.label;
                 // A folder with something unread inside carries the same lock as its sector, right after the name.
@@ -1640,8 +1658,8 @@ struct UI {
             if constexpr(requires{s.unclip();})s.unclip();
             if(bar){
                 bool active=dragging||hover.cmd==ScrollBar;
-                box(w-12,top+41,12,viewport(),0xe8eef6);
-                box(w-(active?11:9),thumbY(),active?10:6,thumbHeight(),active?0x6585ad:0x9fb1ca);
+                box(w-12,top+41,12,viewport(),groove);
+                box(w-(active?11:9),thumbY(),active?10:6,thumbHeight(),active?deepThumb:thumb);
                 zones.push_back({{w-15,top+41,15,viewport()},{ScrollBar}});
             }
         }
@@ -1685,7 +1703,7 @@ struct UI {
                     };
                     metric(0,T.used,info.occupied,ink);
                     metric(1,T.on_map,info.total,blue);
-                    metric(2,over?T.over_system:T.not_on_map,delta,delta?0xaa5213:ink);
+                    metric(2,over?T.over_system:T.not_on_map,delta,delta?amber:ink);
                     string note;
                     if(over)note=T.balance_over;
                     else if(!delta)note=T.balance_equal;
@@ -1729,7 +1747,7 @@ struct UI {
                 for(int i=0;i<int(list.size());++i){
                     auto& e=list[i];double y=start+i*line;
                     bool hot=hover==Hit{Open,e.id};auto k=e.id-filter;
-                    int col=k==2?0x8052b7:k==4||k==5?blue:0xaa5213;
+                    int col=k==2?violet:k==4||k==5?blue:amber;
                     box(16,y,w-32,line-3,hot?selected:pane);
                     box(16,y,4,line-3,col);
                     text(e.label,32,y+1,w-168,line>=50?26:line-4,15,ink,true);
@@ -1826,7 +1844,7 @@ struct UI {
                     zones.push_back({{16,y,w-32,38},open});
                     if(groups){
                         text(e.kind==15?T.apfs_clones:tag(T.paths,num(e.extra)),w-223,y,90,38,13,muted);
-                        text(bytes(e.size)+"   ›",w-140,y,112,38,14,0x8041ac,true,2);
+                        text(bytes(e.size)+"   ›",w-140,y,112,38,14,violet,true,2);
                     }else{
                         if(denied)button(T.details,w-28-copyWidth-moreWidth,y+3,moreWidth,{Open,e.id},false,true);
                         actions(i,y,offered);
@@ -1909,8 +1927,8 @@ struct UI {
             // Skipped entries stand out in a warm colour.
             double x=take(actionWidth);
             if(info.errors&&info.root!=issues){
-                round(x,actionY,actionWidth,32,hover==Hit{Issues}?0xffdde4:0xfff0f3);
-                text(details,x+3,actionY,actionWidth-6,32,13,0xb82442,true,1);
+                round(x,actionY,actionWidth,32,hover==Hit{Issues}?deepBlush:blush);
+                text(details,x+3,actionY,actionWidth-6,32,13,red,true,1);
                 zones.push_back({{x,actionY,actionWidth,32},{Issues}});
             }else button(details,x,actionY,actionWidth,{Issues},false,true);
         }
@@ -1942,9 +1960,9 @@ struct UI {
             // A green mark tells a finished scan from a running one at a glance.
             std::array<demo::Point,24> disc;double mx=24,my=h-foot+20.5;
             for(int i=0;i<24;++i)disc[i]={mx+8*std::sin(turn*i/24),my-8*std::cos(turn*i/24)};
-            s.polygon(disc.data(),24,0x1b8a5a,false);
+            s.polygon(disc.data(),24,green,false);
             demo::Point tick[]={{mx-4.4,my+.2},{mx-3.1,my-1.1},{mx-1.2,my+.9},{mx+3.2,my-3.5},{mx+4.5,my-2.2},{mx-1.2,my+3.5}};
-            s.polygon(tick,6,paper,false);
+            s.polygon(tick,6,white,false);
             lead=22;
         }
         text(phrase,16+lead,h-foot+10,space-lead,21,13,scanning()&&!stopping?blue:ink,true);

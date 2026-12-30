@@ -64,7 +64,8 @@ struct Canvas {
         CGContextClosePath(ctx);
         fill(c);
         if(outline){
-            CGContextSetRGBStrokeColor(ctx,25/255.,36/255.,58/255.,1);
+            const int c=ink;
+            CGContextSetRGBStrokeColor(ctx,((c>>16)&255)/255.,((c>>8)&255)/255.,(c&255)/255.,1);
             CGContextSetLineWidth(ctx,2);
         }
         CGContextDrawPath(ctx,outline?kCGPathFillStroke:kCGPathFill);
@@ -194,6 +195,14 @@ static const NSSize mapMinimum=NSMakeSize(560,490);
 -(void)drawRect:(NSRect)r {
     Canvas s{NSGraphicsContext.currentContext.CGContext};u.paint(s,false);
 }
+// The system became dark or light, or the settings follow it again.
+-(void)viewDidChangeEffectiveAppearance {
+    [super viewDidChangeEffectiveAppearance];
+    if(hiddenTest||u.prefs.theme!=SystemTheme)return;
+    u.systemDark=[[NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua,NSAppearanceNameDarkAqua]]
+        isEqualToString:NSAppearanceNameDarkAqua];
+    u.wear();self.needsDisplay=YES;
+}
 -(void)render {
     [NSGraphicsContext saveGraphicsState];
     NSGraphicsContext.currentContext=[NSGraphicsContext graphicsContextWithCGContext:ctx flipped:YES];
@@ -253,6 +262,14 @@ static const NSSize mapMinimum=NSMakeSize(560,490);
         };
         u.settings=[] {privacySettings();};
         u.renamed=[]{programMenu();};
+        // The title bar, the menus and the dialogs take the theme from the application.
+        u.dressed=[weak]{
+            DiskView* view=weak;if(!view)return;
+            const U theme=view->u.prefs.theme;
+            NSApp.appearance=theme==SystemTheme?nil:[NSAppearance appearanceNamed:theme==DarkTheme?NSAppearanceNameDarkAqua:NSAppearanceNameAqua];
+            view.needsDisplay=YES;
+        };
+        [self viewDidChangeEffectiveAppearance];
         // The settings are read on their own thread and arrive with a timer step.
         u.store=std::make_unique<Store>(settingsFile());u.autostart=initial.empty();
     }

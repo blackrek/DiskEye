@@ -3,6 +3,7 @@
 // User settings: the model, a text file with atomic replacement, and a check
 // that a remembered path still leads to the same disk and folder.
 enum StartMode:U {ShowDisks,SystemDisk,LastSource,FixedSource};
+enum Theme:U {SystemTheme,LightTheme,DarkTheme};
 struct Binding {
     Path path;
     B volume=0,lo=0,hi=0;
@@ -18,6 +19,7 @@ struct Placement {
 };
 struct Prefs {
     string language; // The code of a language, or nothing for the language of the system.
+    U theme=SystemTheme;
     U start=ShowDisks;
     // `otherUnits`: sizes are counted not as the file manager of the system counts them.
     bool low=false,refresh=true,otherUnits=false,connect=false;
@@ -72,8 +74,8 @@ inline string writePrefs(const Prefs& p){
     string out="diskeye 1\n";
     string path;
     bool bound=p.start>=LastSource&&!p.source.empty()&&encodePath(p.source.path,path);
-    std::snprintf(line,sizeof(line),"start %u\nlow %d\nrefresh %d\nunits %d\nexact %d\nconnect %d\nlist %d %d\n",
-        p.start,int(p.low),int(p.refresh),int(p.otherUnits),int(p.exact),int(bound&&p.connect),int(p.listHidden),p.listWidth);
+    std::snprintf(line,sizeof(line),"theme %u\nstart %u\nlow %d\nrefresh %d\nunits %d\nexact %d\nconnect %d\nlist %d %d\n",
+        p.theme,p.start,int(p.low),int(p.refresh),int(p.otherUnits),int(p.exact),int(bound&&p.connect),int(p.listHidden),p.listWidth);
     out+=line;
     if(tongueCode(p.language))out+="language "+p.language+"\n";
     if(p.window.valid()){
@@ -131,6 +133,7 @@ inline LoadResult readPrefs(const string& text,Prefs& result){
         auto flag=[&](bool& target){if(got!=1||v[0]<0||v[0]>1)return false;target=v[0]==1;return true;};
         bool ok=true;
         if(key=="start"){ok=got==1&&v[0]>=0&&v[0]<=FixedSource;if(ok)p.start=U(v[0]);}
+        else if(key=="theme"){ok=got==1&&v[0]>=0&&v[0]<=DarkTheme;if(ok)p.theme=U(v[0]);}
         else if(key=="low")ok=flag(p.low);
         else if(key=="refresh")ok=flag(p.refresh);
         else if(key=="units")ok=flag(p.otherUnits);

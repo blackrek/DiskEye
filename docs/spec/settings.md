@@ -8,6 +8,7 @@ The goal is to open the program and choose the needed disk with one click. At th
 
 | Row | By default | Other options | When it takes effect |
 |---|---|---|---|
+| Theme, beside the language | As in the system | Light, dark | At once in the whole window, its title bar and menus. "Reset settings" does not touch it |
 | At start | Show the disks | System disk, last disk or folder, choose a disk or folder | The next start without an explicitly given path |
 | Load on the computer | Automatically | Reduced | For new requests, including during a scan |
 | Update the map after a scan | On for an open map of an internal disk | Off | At once for the available map. Manual update remains |

@@ -190,6 +190,9 @@ refine = Уточнить
 refine_size = Уточнить размер
 
 settings = Настройки
+theme_system = Системная тема
+theme_light = Светлая тема
+theme_dark = Тёмная тема
 system_language = Язык системы
 at_start = При запуске
 start_disks = Показать диски
