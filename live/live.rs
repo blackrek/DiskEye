@@ -623,16 +623,20 @@ fn collect(s:Arc<Session>,path:std::ffi::OsString){
     follow_seek(&s,&tree,true);
     if state!=1{let _=child.kill();}
     drop(recv);
-    let result=child.wait();drop(input);
-    if state!=2{
-        match result.ok().and_then(|e|e.code()){
+    let reader=child.id();
+    if state==2{
+        // A process that waits for a silent server ends only when the system gives up on the server.
+        thread::spawn(move||{let _=child.wait();});
+    }else{
+        match child.wait().ok().and_then(|e|e.code()){
             Some(7)=>state=4,
             Some(5)=>state=5,
             Some(0) if state==1=>{},
             _=>state=3,
         }
     }
-    let _=PID.compare_exchange(child.id(),0,Relaxed,Relaxed);s.pid.store(0,Release);
+    drop(input);
+    let _=PID.compare_exchange(reader,0,Relaxed,Relaxed);s.pid.store(0,Release);
     if s.closed.load(Acquire){return}
     if state!=1{watcher.close();}
     if !watcher.active()||tree.files<262144 {

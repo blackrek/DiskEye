@@ -1,13 +1,10 @@
 # Changes
 
-## Unreleased
-
-- Network folders are read about three times faster.
-
-## 0.10.2
+## 0.10.3
 
 - USB sticks and other FAT32 and exFAT disks are read. Before, Windows showed them empty, and a Mac showed the files of FAT32 with zero size.
 - Network folders on simple servers, such as Samba on a router or a small NAS, are read on Windows. Before, they were empty.
+- Network folders are read about three times faster, and "Stop" works at once when the server does not answer.
 - Two fingers on the trackpad of a Mac go back and forward.
 - When a disk has no bin, the program says so. The file stays where it is.
 - Fixed: on a Mac the program could close by itself when a folder was opened or refreshed just as the scan ended.
