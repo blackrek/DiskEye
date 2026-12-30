@@ -474,7 +474,7 @@ static bool reducedLoad(){
 #endif
 }
 #ifndef _WIN32
-// Several reading threads help only on a solid-state drive. A hard disk, a network folder
+// Several reading threads help on a solid-state drive and in a network folder. A hard disk
 // and a disk that does not tell its kind are read by one thread.
 static bool solidState(const Path& root){
     struct statfs fs{};
@@ -507,6 +507,17 @@ static bool savingPower(){
     return battery;
 }
 #endif
+// A network folder is read by waiting for the answers of the server, so four threads are three times faster
+// than one. Eight add little and load the server. They only wait, so a battery does not lower their number.
+constexpr unsigned networkThreads=4;
+static bool onServer(const Path& root){
+#ifdef _WIN32
+    return root.starts_with(L"\\\\?\\UNC\\")||(root.size()>6&&root[5]==L':'&&GetDriveTypeW((root.substr(4,2)+L"\\").c_str())==DRIVE_REMOTE);
+#else
+    struct statfs fs{};
+    return !statfs(root.c_str(),&fs)&&!(fs.f_flags&MNT_LOCAL);
+#endif
+}
 int run(Path root,bool limited=false){
 #ifdef _WIN32
     _setmode(_fileno(stdout),_O_BINARY);_setmode(_fileno(stdin),_O_BINARY);
@@ -545,6 +556,7 @@ int run(Path root,bool limited=false){
     if(!solidState(root))n=1;
     if(savingPower())n=std::min(n,2u);
 #endif
+    if(onServer(root))n=networkThreads;
     if(reducedLoad())n=1;
     auto* q=new Queue;q->workers=n;q->limited=limited;
 #ifndef _WIN32

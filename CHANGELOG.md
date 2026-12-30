@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- Network folders are read about three times faster.
+
 ## 0.10.2
 
 - USB sticks and other FAT32 and exFAT disks are read. Before, Windows showed them empty, and a Mac showed the files of FAT32 with zero size.

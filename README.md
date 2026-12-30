@@ -24,7 +24,7 @@ See what takes up space on your disk, drawn as a circular map. For Windows and m
 
 Measured on 30 December 2026: Ryzen 9 5900X with an NVMe drive, and a MacBook Pro with M1 Pro. The first scan after a restart takes longer.
 
-The load depends on the disk. A solid-state drive is read by several threads, a hard disk or a network folder by one. On battery or with energy saving there are two threads at most. In the settings you can limit any scan to one thread.
+The load depends on the disk. A solid-state drive and a network folder are read by several threads, a hard disk by one. On battery or with energy saving a disk is read by two threads at most. In the settings you can limit any scan to one thread.
 
 ## Links and shared files
 

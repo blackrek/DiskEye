@@ -1,6 +1,13 @@
 # Automatic load tuning. A proposal for IO-02
 
-**What the program does now.** The number of threads is chosen once, when a scan starts. A hard disk, a network folder and an unknown disk are read by one thread, a solid-state drive by up to 16 on Windows and up to 4 on a Mac. On battery or with energy saving it is 2 at most.
+**What the program does now.** The number of threads is chosen once, when a scan starts. A hard disk and an unknown disk are read by one thread, a network folder by 4, a solid-state drive by up to 16 on Windows and up to 4 on a Mac. On battery or with energy saving a disk gets 2 at most. A network folder keeps its 4: the threads wait for the server and take little processor time.
+
+**Four threads for a network folder.** 30 December 2026, a Samba 4.17 server on a small computer, 6,287 files in 1,819 folders. The Mac was on Wi-Fi and on battery, with pauses that let its cache expire:
+
+| Computer | 1 | 2 | 4 | 8 |
+|---|---:|---:|---:|---:|
+| Mac | 37.7 s | 24.9 s | **11.2 s** | |
+| Windows | 3.3 s | 2.0 s | **1.3 s** | 1.0 s |
 
 **Four threads on a Mac.** 30 December 2026, M1 Pro, macOS 27.3, a repeated read, the median of five runs:
 
@@ -21,7 +28,7 @@ The unit of control is the number of operations on a source that are waiting or 
 |---|---:|---|
 | Unknown, HDD, optical | 1 | Leave 1 as the base. For an HDD, check the benefit of a second read only on a test machine |
 | Removable USB of unknown speed | 1 | Try 2 after stable work, if there are no errors |
-| Explicitly chosen network | 1 | No more than 2 until separate tests, a common budget per server |
+| Explicitly chosen network | 4 | Eight add little on a small server. A common budget per server |
 | Local SSD | 2 | Try 4, 8 and further up to the budget |
 | Local NVMe | 4 | Try 8, 16, then up to the limit |
 | Fast disk with a power limitation | 2 | Apply the table below and check the benefit of each step |
