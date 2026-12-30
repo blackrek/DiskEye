@@ -24,7 +24,14 @@ For a Mac with Intel, add the word `intel` to the end of the command. `python3 l
 
 Without the variable `DISKEYE_KEYCHAIN`, the script `live/build-mac.sh` makes an ad hoc signature. It is good enough for a test, but Full Disk Access will not survive an update.
 
-A release on GitHub is signed with the same key, taken from the repository secrets by `import-key.sh`.
+A release on GitHub is signed with the same key, taken from the repository secrets by `import-key.sh`. There are two secrets:
+
+| Secret | Value |
+|---|---|
+| `MAC_SIGNING_KEYCHAIN` | The locked keychain in base64: `base64 -i ~/Library/Keychains/diskeye-signing.keychain-db \| pbcopy` on the Mac puts it on the clipboard |
+| `MAC_SIGNING_PASSWORD` | The keychain password: `pwsh -NoProfile -File password.ps1 \| Set-Clipboard` on the Windows computer |
+
+The keychain holds only this key and its certificate.
 
 ## What was checked
 

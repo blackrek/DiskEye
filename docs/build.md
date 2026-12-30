@@ -75,4 +75,4 @@ To release a version:
 
 The workflow builds the program again, signs the Mac builds and publishes a release with three files and their checksums. There is no release if the tag does not match `VERSION` or the repository secrets have no signing key.
 
-The signing key is in the secrets `MAC_SIGNING_P12` (a PKCS #12 file in base64) and `MAC_SIGNING_PASSWORD`. Only a release needs them: ordinary Mac builds get an ad hoc signature.
+The signing key is in the secrets `MAC_SIGNING_KEYCHAIN` (the locked keychain in base64) and `MAC_SIGNING_PASSWORD`. Only a release needs them: ordinary Mac builds get an ad hoc signature.

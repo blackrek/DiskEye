@@ -39,9 +39,9 @@ jobs:
       - name: Check the signing key
         if: github.ref_type == 'tag'
         env:
-          HAS_KEY: ${{ secrets.MAC_SIGNING_P12 != '' && secrets.MAC_SIGNING_PASSWORD != '' }}
+          HAS_KEY: ${{ secrets.MAC_SIGNING_KEYCHAIN != '' && secrets.MAC_SIGNING_PASSWORD != '' }}
         run: |
-          [ "$HAS_KEY" = true ] || { echo "::error::Set the secrets MAC_SIGNING_P12 and MAC_SIGNING_PASSWORD"; exit 1; }
+          [ "$HAS_KEY" = true ] || { echo "::error::Set the secrets MAC_SIGNING_KEYCHAIN and MAC_SIGNING_PASSWORD"; exit 1; }
 
   windows:
     name: Windows x64
@@ -101,7 +101,7 @@ jobs:
       - name: Build with the signing key
         if: github.ref_type == 'tag'
         env:
-          P12: ${{ secrets.MAC_SIGNING_P12 }}
+          KEYCHAIN: ${{ secrets.MAC_SIGNING_KEYCHAIN }}
           PASSWORD: ${{ secrets.MAC_SIGNING_PASSWORD }}
         run: |
           sh signing/import-key.sh
