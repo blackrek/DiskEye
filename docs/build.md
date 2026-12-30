@@ -70,9 +70,9 @@ The [workflow](../.github/workflows/build.yml) builds every change for Windows x
 
 To release a version:
 
-1. Put the new number into `VERSION` and push the change.
+1. Put the new number into `VERSION`, describe the changes in `CHANGELOG.md` and push both.
 2. Add a tag with the same number and push it: `git tag v0.9.0`, then `git push origin v0.9.0`.
 
-The workflow builds the program again, signs the Mac builds and publishes a release with three files and their checksums. There is no release if the tag does not match `VERSION` or the repository secrets have no signing key. If GitHub finds no free Mac with Apple silicon in 15 minutes, the run fails: start its failed jobs again on the page of the run.
+The workflow builds the program again, signs the Mac builds and publishes a release with three files and their checksums. There is no release if the tag does not match `VERSION`, `CHANGELOG.md` has nothing about the version, or the repository secrets have no signing key. If GitHub finds no free Mac with Apple silicon in 15 minutes, the run fails: start its failed jobs again on the page of the run.
 
 The signing key is in the secrets `MAC_SIGNING_KEYCHAIN` (the locked keychain in base64) and `MAC_SIGNING_PASSWORD`. Only a release needs them: ordinary Mac builds get an ad hoc signature.

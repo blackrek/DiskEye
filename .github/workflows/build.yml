@@ -146,6 +146,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: source
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: files
@@ -158,14 +161,19 @@ jobs:
           cd files
           sha256sum DiskEye.exe DiskEye-mac.zip DiskEye-mac-intel.zip > SHA256SUMS
           cat SHA256SUMS
-          cat > ../notes.md <<NOTES
+          # What is new: the part of CHANGELOG.md about this version.
+          awk -v version="${GITHUB_REF_NAME#v}" '/^## /{on=$2==version;next} on' ../source/CHANGELOG.md > ../notes.md
+          if ! grep -q . ../notes.md; then echo "::error::CHANGELOG.md has nothing about $GITHUB_REF_NAME"; exit 1; fi
+          cat >> ../notes.md <<NOTES
+          [Install or update with one command](https://github.com/$GH_REPO#install), or take a file:
+
           | System | File |
           |---|---|
           | Windows 10 and 11, x64 | DiskEye.exe |
           | Mac with Apple silicon, macOS 26 or later | DiskEye-mac.zip |
           | Mac with Intel, macOS 11 or later | DiskEye-mac-intel.zip |
 
-          The system shows a warning the first time you open the program. The [installation guide](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/install.md) explains what to click.
+          The system shows a warning the first time you open a file downloaded with a browser. The [installation guide](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/install.md) explains what to click.
           NOTES
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "DiskEye ${GITHUB_REF_NAME#v}" --notes-file ../notes.md \
               DiskEye.exe DiskEye-mac.zip DiskEye-mac-intel.zip SHA256SUMS

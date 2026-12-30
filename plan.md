@@ -1,6 +1,6 @@
 # Plan
 
-The current version is 0.9. It works on Windows 11 and macOS 27. The tests also pass on GitHub's Mac with Intel.
+The current version is 0.10. It works on Windows 11 and macOS 27. The tests also pass on GitHub's Mac with Intel.
 
 ## Before version 1.0
 

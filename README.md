@@ -87,6 +87,7 @@ Every change is built on GitHub for all three systems and tested on Windows and 
 - [Installation](docs/install.md)
 - [Build and tests](docs/build.md)
 - [Specifications](docs/spec/README.md)
+- [Changes](CHANGELOG.md)
 - [Plan](plan.md)
 
 ## What is inside
