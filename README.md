@@ -15,8 +15,6 @@ The interface speaks English and Russian and takes the language from the system.
 
 ## Download
 
-There are no releases yet. The links below will work once the first one is out. Until then you can [build the program yourself](docs/build.md).
-
 | System | File |
 |---|---|
 | Windows 10 and 11, x64 | [DiskEye.exe](https://github.com/blackrek/DiskEye/releases/latest/download/DiskEye.exe) |

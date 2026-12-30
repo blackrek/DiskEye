@@ -1,7 +1,5 @@
 # Installation
 
-There are no releases yet. The links and the command below will work once the first one is out. Until then you can [build the program yourself](build.md).
-
 ## Windows
 
 Download [DiskEye.exe](https://github.com/blackrek/DiskEye/releases/latest/download/DiskEye.exe) and run it. There is nothing to install. It needs Windows 10 or 11, x64. It was tested on Windows 11.
