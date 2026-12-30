@@ -62,7 +62,7 @@ The tests check the parts. [live/smoke.py](../live/smoke.py) checks the finished
 
 ```sh
 python live/smoke.py live/DiskEye.exe               # a small tree with known sizes
-python live/smoke.py live/DiskEye.exe --window      # opens the window and closes it
+python live/smoke.py live/DiskEye.exe --window      # opens the window, on Windows also its menu, and closes it
 python live/smoke.py live/DiskEye.exe --disks       # small images of FAT32, exFAT and other disks
 ```
 

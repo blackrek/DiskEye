@@ -24,6 +24,7 @@ constexpr Tint
     violet{0x7841c0,0xbd9bf2}, amber{0xaa5213,0xf0a35e}, red{0xb82442,0xff8fa3},
     // Under white words and signs.
     solid{0x215ac6,0x2f66d8}, deepSolid{0x1648ab,0x3b70e0}, idle{0x8a97ab,0x5d6a80}, green{0x1b8a5a,0x25875b},
+    danger{0xb82442,0xb8344f}, deepDanger{0x9c1a36,0xc23c58},
     // Under red words.
     blush{0xfff0f3,0x3c2029}, deepBlush{0xffdde4,0x542b37},
     // The scroll bar and the strip of a scan.

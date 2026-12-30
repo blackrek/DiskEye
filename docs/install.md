@@ -2,7 +2,7 @@
 
 ## Windows
 
-DiskEye needs Windows 10 or 11, x64. It was tested on Windows 11.
+DiskEye needs Windows 10 or 11, x64. It was tested on Windows 11. There is nothing else to install: the program is one file and uses only what is a part of Windows.
 
 ### With one command
 

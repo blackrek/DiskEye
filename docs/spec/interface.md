@@ -69,6 +69,16 @@ The menu opens with the right button on a sector or row, through "…" in the li
 
 In the mockup the path can be selected and copied with Ctrl+C or ⌘C. The item "What happens on deletion?" shows an example of the consequences. Deletion commands and calls to File Explorer or Finder are not executed. In the build, check NAV-02 and SAFE-02–06 with real system dialogs.
 
+### Menus and questions on Windows
+
+The menu of the right button, the lists of choices in the settings and the questions before a deletion and before administrator rights are windows of the program. They follow its theme and its language. The system message box does neither: its buttons are in the language of Windows.
+
+- **Menu.** The arrow keys, Home, End, Enter and Esc work. The main window stays active. A press outside closes the menu, and the right button opens the menu of the other object at once.
+- **Question.** Enter presses the button with the ring, at first **Cancel**. Tab and the arrows move the ring, Esc cancels. A key that was held before the question does not answer it.
+- **Windows 10.** The signs are from Segoe MDL2 Assets, which Windows 10 and 11 both have. Windows 11 rounds the corners, on Windows 10 they are straight.
+
+The choice of a folder and the request of Windows for administrator rights stay windows of the system. A Mac shows its own menus and questions.
+
 ## What happens during waiting and disconnection
 
 Below are scenarios for the [failure matrix](failure-matrix.md). A state belongs to a specific source. The status bar stays visible when details are opened. Additional windows must not take over control when an error appears.

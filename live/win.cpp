@@ -210,6 +210,21 @@ struct Canvas {
         target->DrawText(buf,n,format(size,bold,align),D2D1::RectF(float(r.x),float(r.y),float(r.x+r.w),float(r.y+r.h)),
             brush.Get(),D2D1_DRAW_TEXT_OPTIONS_CLIP);
     }
+    // A sign out of the font of Windows. Nothing is drawn where the font is missing.
+    ComPtr<IDWriteTextFormat> signs;
+    void sign(wchar_t letter,Rect r,int size,int c){
+        const wchar_t* name=L"Segoe MDL2 Assets";
+        if(!signs){
+            ComPtr<IDWriteFontCollection> installed;UINT32 index=0;BOOL found=FALSE;
+            checkHR(fonts->GetSystemFontCollection(&installed));checkHR(installed->FindFamilyName(name,&index,&found));
+            if(!found)return;
+            checkHR(fonts->CreateTextFormat(name,nullptr,DWRITE_FONT_WEIGHT_NORMAL,DWRITE_FONT_STYLE_NORMAL,
+                DWRITE_FONT_STRETCH_NORMAL,float(size),L"en-US",&signs));
+            signs->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);signs->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        }
+        brush->SetColor(rgb(c));
+        target->DrawText(&letter,1,signs.Get(),D2D1::RectF(float(r.x),float(r.y),float(r.x+r.w),float(r.y+r.h)),brush.Get());
+    }
     ComPtr<IDWriteTextFormat> labels[3];
     ComPtr<IDWriteInlineObject> dots[3];
     // The place of a name in a sector, or nothing where it does not fit. Without `draw` the place is only found.
@@ -310,7 +325,8 @@ static bool darkSystem(){
 // been in Windows since version 1903 under a number without a name. Where it is missing, the menus stay light.
 static void dressWindow(HWND hwnd){
     BOOL on=dark;
-    DwmSetWindowAttribute(hwnd,DWMWA_USE_IMMERSIVE_DARK_MODE,&on,sizeof(on));
+    // Windows 10 before version 2004 knows the dark title bar under the number 19.
+    if(FAILED(DwmSetWindowAttribute(hwnd,DWMWA_USE_IMMERSIVE_DARK_MODE,&on,sizeof(on))))DwmSetWindowAttribute(hwnd,19,&on,sizeof(on));
     OSVERSIONINFOW version{sizeof(version)};
     using Version=LONG(WINAPI*)(OSVERSIONINFOW*);
     auto ask=(Version)GetProcAddress(GetModuleHandleW(L"ntdll.dll"),"RtlGetVersion");
@@ -322,6 +338,7 @@ static void dressWindow(HWND hwnd){
     if(auto mode=(Mode)GetProcAddress(themes,MAKEINTRESOURCEA(135)))mode(on?ForceDark:ForceLight);
     if(auto flush=(Flush)GetProcAddress(themes,MAKEINTRESOURCEA(136)))flush();
 }
+#include "win-popup.hpp"
 struct Main {
     UINT interval=16;
     UI u;Probe probe;Canvas canvas;HWND hwnd{};int w=960,h=660;UINT dpi=96;
@@ -483,57 +500,6 @@ struct Main {
         return changed;
     }
 };
-// A picture for a line of a menu, out of an icon of the system or of the program. A command that is not available is pale.
-static HBITMAP menuSign(const Path& file,int index,UINT dpi,bool enabled){
-    int size=GetSystemMetricsForDpi(SM_CXSMICON,dpi);
-    HICON icon=nullptr;
-    if(SHDefExtractIconW(file.c_str(),index,0,&icon,nullptr,UINT(size))!=S_OK||!icon)return nullptr;
-    BITMAPINFO info{};
-    info.bmiHeader={sizeof(BITMAPINFOHEADER),size,-size,1,32,BI_RGB};
-    void* pixels=nullptr;
-    HDC dc=CreateCompatibleDC(nullptr);
-    auto picture=CreateDIBSection(dc,&info,DIB_RGB_COLORS,&pixels,nullptr,0);
-    if(picture){
-        auto old=SelectObject(dc,picture);
-        // Over an empty picture the colours come out multiplied by the opacity, as a menu takes them.
-        DrawIconEx(dc,0,0,icon,size,size,0,nullptr,DI_NORMAL);
-        GdiFlush();
-        if(!enabled)for(auto p=static_cast<DWORD*>(pixels),end=p+size*size;p<end;++p){
-            DWORD grey=((*p>>16&255)*3+(*p>>8&255)*6+(*p&255))/10*2/5;
-            *p=(*p>>24)*2/5<<24|grey<<16|grey<<8|grey;
-        }
-        SelectObject(dc,old);
-    }
-    DeleteDC(dc);DestroyIcon(icon);return picture;
-}
-// The menu of a folder or of a file. The signs belong to the caller and outlive the menu.
-// A command has the icon that Windows gives to the same command of its own. Without such an icon the line stays plain.
-static HMENU contextMenu(const Target& t,bool open,UINT dpi,std::vector<HBITMAP>& signs){
-    auto menu=CreatePopupMenu();if(!menu)return nullptr;
-    // The signs stand where a check mark would.
-    MENUINFO look{sizeof(look),MIM_STYLE,MNS_CHECKORBMP};SetMenuInfo(menu,&look);
-    wchar_t system[MAX_PATH]{},windows[MAX_PATH]{},own[32768]{};
-    GetSystemDirectoryW(system,MAX_PATH);GetWindowsDirectoryW(windows,MAX_PATH);GetModuleFileNameW(nullptr,own,32768);
-    const Path images=Path(system)+L"\\imageres.dll",shell=Path(system)+L"\\shell32.dll";
-    auto add=[&](UINT id,const Path& file,int index,const char* label,bool enabled=true){
-        AppendMenuW(menu,MF_STRING|(enabled?MF_ENABLED:MF_GRAYED),id,wide(label).c_str());
-        auto sign=menuSign(file,index,dpi,enabled);
-        if(!sign)return;
-        signs.push_back(sign);
-        MENUITEMINFOW row{sizeof(row),MIIM_BITMAP};row.hbmpItem=sign;
-        SetMenuItemInfoW(menu,id,FALSE,&row);
-    };
-    if(t.item.kind==1)add(Inspect,own,0,T.menu_open,!open);
-    else add(Inspect,images,-81,T.menu_details,!open);
-    if(!t.item.label.empty()){
-        add(ShowInFolder,Path(windows)+L"\\explorer.exe",0,T.menu_show);
-        add(CopyName,images,-5302,T.menu_copy);
-        AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
-        add(Trash,images,-5305,T.menu_trash,t.writable);
-        add(Erase,shell,-240,T.menu_erase,t.writable);
-    }
-    return menu;
-}
 LRESULT CALLBACK dispatchLive(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     auto a=(Main*)GetWindowLongPtrW(hwnd,GWLP_USERDATA);
     if(msg==WM_NCCREATE){a=(Main*)((CREATESTRUCTW*)lp)->lpCreateParams;a->hwnd=hwnd;SetWindowLongPtrW(hwnd,GWLP_USERDATA,LONG_PTR(a));}
@@ -597,12 +563,9 @@ LRESULT CALLBACK dispatchLive(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         auto point=hit();bool ok=u.pressed&&point==u.down;
         u.pressed=false;ReleaseCapture();if(!ok)return 0;
         auto t=u.context(point);if(!t)return 0;
-        std::vector<HBITMAP> signs;
-        auto menu=contextMenu(*t,t->item.id==u.info.root,a->dpi,signs);if(!menu)return 0;
         POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ClientToScreen(hwnd,&p);
         u.pressed=true;u.pointing=false;redraw();UpdateWindow(hwnd);
-        auto choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON|TPM_NONOTIFY,p.x,p.y,0,hwnd,nullptr);
-        DestroyMenu(menu);for(auto sign:signs)DeleteObject(sign);
+        int choice=Picker::ask(hwnd,Menu::commands(*t,t->item.id==u.info.root),p);
         u.pressed=false;u.focus({});u.invoke(choice,*t);redraw();return 0;
     }
     case WM_MOUSEWHEEL:{
@@ -647,32 +610,19 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show){
     a.u.pick=[&]{a.select();};
     a.u.pickSource=[&](Path& out){return a.chooseFolder(out,T.start_hint);};
     a.u.choice=[&](const std::vector<string>& items,int current,double x,double y){
-        auto menu=CreatePopupMenu();if(!menu)return -1;
-        for(size_t i=0;i<items.size();++i)AppendMenuW(menu,MF_STRING,UINT(i+1),wide(items[i]).c_str());
-        if(current>=0&&current<int(items.size()))CheckMenuRadioItem(menu,1,UINT(items.size()),UINT(current+1),MF_BYCOMMAND);
         POINT p{LONG(x*a.dpi/96),LONG(y*a.dpi/96)};ClientToScreen(a.hwnd,&p);
         // The list runs its own message loop: ticks wait for the answer.
         a.u.pressed=true;
-        int got=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY,p.x,p.y,0,a.hwnd,nullptr);
-        DestroyMenu(menu);a.u.pressed=false;return got-1;
+        int got=Picker::ask(a.hwnd,Menu::choices(items,current),p);
+        a.u.pressed=false;return got;
     };
     a.u.menuShown=folder_menu::on;
     a.u.showMenu=[](bool on){if(on)folder_menu::add(wide(T.open_in));else folder_menu::off();};
     a.u.renamed=[]{folder_menu::refresh(wide(T.open_in));};
     // The settings are read on their own thread while the window is created.
     if(!a.probe.enabled){a.u.store=std::make_unique<Store>(settingsFile());a.u.autostart=argc<=1;}
-    a.u.confirm=[&](const FileAction& job){
-        return MessageBoxW(a.hwnd,wide(job.explanation()).c_str(),
-            wide(job.permanent?T.ask_erase:T.ask_trash).c_str(),
-            MB_YESNO|MB_DEFBUTTON2|MB_ICONWARNING)==IDYES;
-    };
-    a.u.grant=[&](const string& scope){
-        int n=MultiByteToWideChar(CP_UTF8,0,scope.c_str(),-1,nullptr,0);
-        if(n<=0)return false;
-        Path p(n,0);MultiByteToWideChar(CP_UTF8,0,scope.c_str(),-1,p.data(),n);p.pop_back();
-        auto body=p+L"\n\n"+wide(T.ask_admin);
-        return MessageBoxW(a.hwnd,body.c_str(),wide(T.ask_admin_title).c_str(),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)==IDYES;
-    };
+    a.u.confirm=[&](const FileAction& job){return Asker::ask(a.hwnd,Question::deletion(job));};
+    a.u.grant=[&](const string& scope){return Asker::ask(a.hwnd,Question::rights(scope));};
     a.u.copyPath=[&](const string& s){
         if(s.empty())return;
         int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s.c_str(),-1,nullptr,0);

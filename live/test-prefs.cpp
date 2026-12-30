@@ -241,7 +241,8 @@ static void themes(){
     const Tint letters{white,white};
     const Pair pairs[]={{"ink",ink,paper},{"ink on a bar",ink,pane},{"ink, chosen",ink,selected},{"ink, row",ink,lit},{"muted",muted,paper},{"muted on a bar",muted,pane},
         {"blue",blue,paper},{"blue, chosen",blue,selected},{"deep",deep,paper},{"violet",violet,paper},{"violet, row",violet,lit},{"amber",amber,paper},
-        {"red",red,paper},{"red on red",red,blush},{"red, pointed",red,deepBlush},{"button",letters,solid},{"button, pointed",letters,deepSolid},
+        {"red",red,paper},{"red on red",red,blush},{"red, pointed",red,deepBlush},{"button",letters,solid},{"button, pointed",letters,deepSolid},{"danger",letters,danger},{"danger, pointed",letters,deepDanger},
+        {"amber sign",amber,selected},{"violet sign",violet,selected},{"red sign",red,selected},
         {"hint",letters,bubble},{"not on the map",blankName,blank}};
     auto contrast=[](int a,int b){double x=luminance(a),y=luminance(b);return (std::max(x,y)+.05)/(std::min(x,y)+.05);};
     for(bool night:{false,true})for(auto& p:pairs){
@@ -972,29 +973,81 @@ static void moving(){
 // The menu of a folder begins with the icon of the program, which this test does not have.
 static void menus(){
     Target t{};t.item.kind=0;t.item.label="C:\\Windows\\notes.txt";
-    std::vector<HBITMAP> signs;
-    auto menu=contextMenu(t,false,144,signs);
-    EXPECT(menu&&GetMenuItemCount(menu)==6&&signs.size()==5);
-    size_t at=0;
-    for(UINT id:{UINT(Inspect),UINT(ShowInFolder),UINT(CopyName),UINT(Trash),UINT(Erase)}){
-        MENUITEMINFOW row{sizeof(row),MIIM_BITMAP|MIIM_STATE};
-        EXPECT(GetMenuItemInfoW(menu,id,FALSE,&row)&&at<signs.size()&&row.hbmpItem==signs[at]);
-        EXPECT(bool(row.fState&MFS_GRAYED)==(id==UINT(Trash)||id==UINT(Erase)));
-        if(at<signs.size()){
-            DIBSECTION sign{};GetObjectW(signs[at],sizeof(sign),&sign);
-            auto p=static_cast<DWORD*>(sign.dsBm.bmBits);
-            int seen=0,solid=0,coloured=0,wrong=0;
-            for(int i=0;i<sign.dsBm.bmWidth*sign.dsBm.bmHeight;++i){
-                DWORD cover=p[i]>>24,r=p[i]>>16&255,g=p[i]>>8&255,b=p[i]&255;
-                seen+=cover>20;solid+=cover>128;coloured+=std::max({r,g,b})>std::min({r,g,b})+40;
-                wrong+=std::max({r,g,b})>cover;
-            }
-            bool pale=row.fState&MFS_GRAYED;
-            EXPECT(sign.dsBm.bmWidth==24&&seen>40&&wrong==0&&(pale?!solid&&!coloured:solid>40&&coloured>20));
-        }
-        ++at;
+    auto m=Menu::commands(t,false);
+    EXPECT(m.rows.size()==6&&m.rows[0].id==Inspect&&m.rows[0].label==T.menu_details&&m.rows[3].label.empty());
+    for(auto& r:m.rows)EXPECT(r.label.empty()||(r.sign&&r.enabled==(r.id!=Trash&&r.id!=Erase)));
+    // The arrow keys go round and pass over the line and the pale rows.
+    for(int want:{0,1,2,0}){m.move(1);EXPECT(m.chosen==want);}
+    m.move(-1);EXPECT(m.chosen==2);
+    t.item.kind=1;t.writable=true;
+    m=Menu::commands(t,true);
+    EXPECT(m.rows[0].label==T.menu_open&&!m.rows[0].enabled&&m.rows[4].enabled&&m.rows[5].enabled);
+    t.item.label.clear();EXPECT(Menu::commands(t,false).rows.size()==1);
+    t.item.label="C:\\Windows";
+    Canvas canvas;canvas.init();
+    m.arrange(canvas,900);
+    EXPECT(m.hit(20,m.rows[1].y+2)==1&&m.hit(20,m.rows[3].y+2)<0&&m.hit(20,m.rows[0].y+2)<0&&m.hit(-1,m.rows[1].y+2)<0);
+    std::vector<string> many(27,"Disk");
+    auto all=Menu::choices(many,2);all.arrange(canvas,600);
+    EXPECT(all.h<=600&&all.chosen==2&&all.rows[2].sign==Menu::Tick&&!all.rows[1].sign);
+    // The windows here are never shown. They get the same messages as from the mouse and the keyboard.
+    auto owner=CreateWindowW(L"STATIC",L"",WS_OVERLAPPEDWINDOW,100,100,900,700,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+    auto spot=[](Popup& p,double x,double y){return MAKELPARAM(p.px(x),p.px(y));};
+    {
+        Picker p;EXPECT(p.open(owner,m,{400,300})&&!IsWindowVisible(p.hwnd));
+        auto at=spot(p,30,p.m.rows[2].y+8);
+        SendMessageW(p.hwnd,WM_MOUSEMOVE,0,at);EXPECT(p.m.chosen==2);
+        // The release of the button that opened the menu chooses nothing.
+        SendMessageW(p.hwnd,WM_RBUTTONUP,0,at);EXPECT(!p.done);
+        SendMessageW(p.hwnd,WM_LBUTTONDOWN,0,at);SendMessageW(p.hwnd,WM_LBUTTONUP,0,at);
+        EXPECT(p.done&&p.got==CopyName);
     }
-    DestroyMenu(menu);for(auto sign:signs)DeleteObject(sign);
+    {
+        Picker p;EXPECT(p.open(owner,m,{400,300}));
+        SendMessageW(p.hwnd,WM_LBUTTONDOWN,0,spot(p,-40,10));EXPECT(p.done&&p.got==-1);
+    }
+    {
+        Picker p;EXPECT(p.open(owner,m,{400,300}));
+        p.key(VK_RETURN);EXPECT(!p.done);
+        p.key(VK_DOWN);p.key(VK_DOWN);p.key(VK_RETURN);EXPECT(p.done&&p.got==CopyName);
+    }
+    {
+        // In a corner of the screen the menu stays whole.
+        auto work=Popup::screenOf({400,300});
+        Picker p;EXPECT(p.open(owner,m,{work.right-3,work.bottom-3}));
+        RECT r;GetWindowRect(p.hwnd,&r);EXPECT(r.right<=work.right&&r.bottom<=work.bottom&&r.left>=work.left&&r.top>=work.top);
+        p.key(VK_ESCAPE);EXPECT(p.done&&p.got==-1);
+    }
+    FileAction job(t,true);
+    auto q=Question::deletion(job);
+    EXPECT(q.title==T.ask_erase&&q.action==T.button_erase&&q.danger&&q.object==t.item.label&&q.warning==T.no_undo&&!q.facts.empty());
+    auto soft=Question::deletion(FileAction(t,false));
+    EXPECT(soft.title==T.ask_trash&&soft.action==T.button_trash&&!soft.danger&&soft.warning.empty()&&soft.facts.size()==3);
+    EXPECT(Question::rights("C:\\Windows").facts.size()==2);
+    auto lines=wrapped(canvas,"C:\\"+string(90,'w')+"\\end",13,300,'\\');
+    string whole;for(auto& l:lines){whole+=l;EXPECT(canvas.textWidth(l,13)<=300);}
+    EXPECT(lines.size()>3&&lines[0]=="C:\\"&&whole=="C:\\"+string(90,'w')+"\\end");
+    auto answered=[&](bool want,auto act){
+        Asker a;EXPECT(a.open(owner,q)&&!IsWindowVisible(a.hwnd));act(a);EXPECT(a.done&&a.yes==want);
+    };
+    auto click=[&](int button){return [&,button](Asker& a){
+        auto& b=a.q.buttons[button];auto at=spot(a,b.x+9,b.y+9);
+        SendMessageW(a.hwnd,WM_LBUTTONDOWN,0,at);SendMessageW(a.hwnd,WM_LBUTTONUP,0,at);
+    };};
+    auto keys=[&](std::vector<WPARAM> list){return [list](Asker& a){for(auto k:list)SendMessageW(a.hwnd,WM_KEYDOWN,k,1);};};
+    answered(true,click(Question::Agree));answered(false,click(Question::Cancel));
+    // Enter alone never deletes.
+    answered(false,keys({VK_RETURN}));answered(false,keys({VK_TAB,VK_ESCAPE}));answered(true,keys({VK_TAB,VK_RETURN}));
+    answered(false,[](Asker& a){SendMessageW(a.hwnd,WM_CLOSE,0,0);});
+    {
+        Asker a;EXPECT(a.open(owner,q));
+        SendMessageW(a.hwnd,WM_KEYDOWN,VK_RETURN,1|1<<30);EXPECT(!a.done);
+        RECT r;GetWindowRect(a.hwnd,&r);EXPECT(r.right-r.left==a.px(a.q.w)&&r.bottom-r.top==a.px(a.q.h));
+        auto& b=a.q.buttons[Question::Agree];
+        EXPECT(SendMessageW(a.hwnd,WM_NCHITTEST,0,MAKELPARAM(r.left+9,r.top+9))==HTCAPTION);
+        EXPECT(SendMessageW(a.hwnd,WM_NCHITTEST,0,MAKELPARAM(r.left+a.px(b.x+9),r.top+a.px(b.y+9)))==HTCLIENT);
+    }
+    DestroyWindow(owner);
 }
 #else
 static void menus(){
@@ -1054,6 +1107,37 @@ static void shot(UI& ui,int w,int h,const string& picture){
     [NSGraphicsContext restoreGraphicsState];
     if(auto f=kept(name)?fopen(name.c_str(),"wb"):nullptr){fwrite(CGBitmapContextGetData(ctx),4,size_t(w)*h,f);fclose(f);}
     CGContextRelease(ctx);
+}
+#endif
+#ifdef _WIN32
+// The questions and the menus in both themes, with every text inside its place.
+template<class Content,class Paint>static void piece(Content& c,const string& picture,Paint paint){
+    for(bool night:{false,true}){
+        dark=night;
+        const string name=(language=="en"?"":language+"-")+"small-"+picture+(night?"-dark":"")+".bgra";
+        Ruler<Canvas> canvas;canvas.screen=picture;canvas.init();
+        if constexpr(requires{c.arrange(canvas,900.);})c.arrange(canvas,900.);else c.arrange(canvas);
+        const int dpi=night?144:96,w=int(std::ceil(c.w*dpi/96)),h=int(std::ceil(c.h*dpi/96));
+        canvas.prepare(w,h,dpi);paint(canvas);checkHR(canvas.target->EndDraw());
+        if(kept(name))std::cout<<name<<" "<<w<<"x"<<h<<std::endl;
+        FILE* f=nullptr;if(kept(name)&&!fopen_s(&f,name.c_str(),"wb")){fwrite(canvas.pixels,4,size_t(w)*h,f);fclose(f);}
+    }
+    dark=false;
+}
+static void smallShots(){
+    Target t{};t.item.kind=1;t.item.size=73400320;t.writable=true;
+    t.item.label="C:\\Users\\Public\\AppData\\Local\\JetBrains\\Installations\\Rider2026.3\\plugins\\a folder with a rather long name\\lib";
+    FileAction erase(t,true),trash(t,false);
+    erase.before.files=1254;erase.before.folders=87;erase.before.known=true;erase.before.allocation=erase.before.reclaim=73400320;
+    for(auto job:{&erase,&trash}){
+        auto q=Question::deletion(*job);q.hover=job==&trash?Question::Agree:Question::None;
+        piece(q,job->permanent?"erase":"trash",[&](auto& s){q.paint(s,true);});
+    }
+    auto q=Question::rights(say(T.denied_all,{{"n","42"}})+"\n"+T.also_ntfs);
+    q.chosen=Question::Agree;piece(q,"rights",[&](auto& s){q.paint(s,true);});
+    auto m=Menu::commands(t,false);m.chosen=1;piece(m,"menu",[&](auto& s){m.paint(s,true);});
+    t.writable=false;auto pale=Menu::commands(t,true);piece(pale,"menu-pale",[&](auto& s){pale.paint(s,false);});
+    auto c=Menu::choices({T.start_disks,T.start_system,T.start_last,T.start_fixed},2);piece(c,"choices",[&](auto& s){c.paint(s,true);});
 }
 #endif
 // A made-up disk for the pictures. A folder takes a part of its parent, and what its folders leave is small files.
@@ -1236,7 +1320,12 @@ int main(int argc,char** argv){
         }
         added.push_back({"long",longer});
     }
-    for(auto& code:tongues()){language=code;shots(folder);}
+    for(auto& code:tongues()){
+        language=code;shots(folder);
+#ifdef _WIN32
+        speak(code);smallShots();
+#endif
+    }
     for(auto& line:cut){std::cout<<"cut: "<<line<<std::endl;++failures;}
     std::error_code ignored;fs::remove_all(folder,ignored);
     std::cout<<(failures?"settings FAILED":"settings OK")<<std::endl;

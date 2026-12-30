@@ -1,7 +1,7 @@
 """Smoke checks of a finished program, the same file that is published.
 
 python smoke.py <program>            scan a small tree and compare the numbers
-    --window                         also open its window and close it
+    --window                         also open its window and close it, on Windows with its menu and its questions
     --disks                          also scan FAT32, exFAT and other small disk images
     --install accepted|refused       also run the installer of this repository with this build
 
@@ -95,6 +95,55 @@ def window(program,folder,name):
         code=run.wait(timeout=15)
         assert code==0,f'{name}: exit code {code}'
         print(f'{name}: OK, shown in {shown:.1f} s and closed',flush=True)
+    finally:
+        if run.poll() is None:run.kill()
+
+def menus(program,work):
+    """Open the menu of a file in the real window and answer the question about its deletion, first with no and then with yes."""
+    user=ctypes.windll.user32
+    user.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    user.FindWindowExW.restype=user.GetForegroundWindow.restype=ctypes.c_void_p
+    folder=work/'menus';folder.mkdir()
+    file=folder/'erase.bin';file.write_bytes(bytes(BLOCK))
+    run=subprocess.Popen([str(program),str(folder)],env={**os.environ,'DISK_STUDY_SETTINGS':str(work/'menus.txt')})
+    def wait(what,found,seconds=10):
+        end=time.time()+seconds
+        while not (answer:=found()):
+            assert run.poll() is None,f'menus: the program ended with {run.returncode}'
+            assert time.time()<end,f'menus: {what}'
+            time.sleep(.05)
+        return answer
+    def popup(kind):
+        """The window of this kind that belongs to the program."""
+        at=None
+        while at:=user.FindWindowExW(None,ctypes.c_void_p(at),kind,None):
+            if at in windows_of(run.pid):return at
+    def press(window,*keys):
+        for key in keys:user.PostMessageW(ctypes.c_void_p(window),0x100,key,1)
+    try:
+        main=wait('no window',lambda:windows_of(run.pid),30)[0]
+        time.sleep(2)
+        if os.environ.get('CI'):user.SetForegroundWindow(ctypes.c_void_p(main))
+        front=user.GetForegroundWindow()
+        if front and front!=main and not os.environ.get('CI'):
+            print('menus: skipped, another program is in front',flush=True);close(run.pid,main);run.wait(timeout=15);return
+        area=(ctypes.c_long*4)();user.GetClientRect(ctypes.c_void_p(main),area)
+        scale=user.GetDpiForWindow(ctypes.c_void_p(main))/96
+        # The first row of the list, which stands at the right.
+        row=int(155*scale)<<16|int(area[2]-150*scale)
+        for agree in (False,True):
+            user.PostMessageW(ctypes.c_void_p(main),0x204,2,row);user.PostMessageW(ctypes.c_void_p(main),0x205,0,row)
+            wait('no menu',lambda:popup('DiskEyeMenu'))
+            press(main,0x26,0x0d)   # the last command, which deletes without the bin
+            question=wait('no question',lambda:popup('DiskEyeQuestion'))
+            press(question,*((0x09,0x0d) if agree else (0x0d,)))
+            wait('the question stays',lambda:not popup('DiskEyeQuestion'))
+            if agree:wait('the file is still there',lambda:not file.exists())
+            else:
+                time.sleep(.5);assert file.exists(),'menus: the file is deleted without an agreement'
+        time.sleep(.5);close(run.pid,main)
+        assert (code:=run.wait(timeout=15))==0,f'menus: exit code {code}'
+        print('menus: OK',flush=True)
     finally:
         if run.poll() is None:run.kill()
 
@@ -243,6 +292,7 @@ def main():
         scan(program,tree,both,'folder')
         if WINDOWS:scan(program,'\\\\localhost\\'+str(tree).replace(':','$',1),both,'network') if asked.disks else None
         if asked.window:window(program,tree,'window')
+        if asked.window and WINDOWS:menus(program,work)
         if asked.disks:disks(program,work)
         if asked.install:
             place=install(program,work,asked.install)

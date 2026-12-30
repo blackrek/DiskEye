@@ -1,5 +1,9 @@
 # Changes
 
+## 0.10.4
+
+- On Windows the question before a deletion, the right-click menu and the lists in the settings have the look and the language of the program. The buttons of the question say what they do instead of "Yes" and "No".
+
 ## 0.10.3
 
 - USB sticks and other FAT32 and exFAT disks are read. Before, Windows showed them empty, and a Mac showed the files of FAT32 with zero size.
