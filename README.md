@@ -58,3 +58,7 @@ Every change is built and tested on GitHub for all three systems.
 | [native](native) | Shared drawing types and colours |
 | [icon](icon) | The icon and the scripts that draw it |
 | [signing](signing) | Signing Mac builds with a free certificate of our own |
+
+## License
+
+[MIT](LICENSE)
