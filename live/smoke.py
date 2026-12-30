@@ -15,7 +15,7 @@ WINDOWS=os.name=='nt'
 HERE=Path(__file__).resolve().parent
 # Whole blocks of 64 KB: the size on disk is then the same on every file system.
 BLOCK=65536
-FILES={'one.bin':3,'Папка/файл с пробелом.dat':5,'Папка/deep/deeper/two.bin':2,'日本語/three.bin':1,'x'*90+'/'+'y'*120+'.bin':4}
+FILES={'one.bin':3,'Caf\u00e9/a name with spaces.dat':5,'Caf\u00e9/deep/deeper/two.bin':2,'\u65e5\u672c\u8a9e/three.bin':1,'x'*90+'/'+'y'*120+'.bin':4}
 
 def binary(program):
     return program/'Contents'/'MacOS'/'DiskEye' if program.suffix=='.app' else program
