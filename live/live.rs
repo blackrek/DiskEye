@@ -29,6 +29,8 @@ const LIMIT:usize=65536;
 const BLOCK:usize=32768;
 const SLOTS:usize=1<<22;
 const DIR:u16=1;
+// The mark of a file that cannot have a second name, beside its kind in a packet of the reader.
+const ONE_NAME:u32=512;
 const SHARED:u16=8;
 const GROUP:u16=9;
 // The level of a row tells what it is: 0 is a line of the list, 1 to RINGS a sector of that ring of the map,
@@ -167,10 +169,11 @@ impl Tree{
         }
         while a!=b{if a>b{a=self.get(a).parent}else{b=self.get(b).parent}}a
     }
-    fn file(&mut self,i:u32,hi:u64){
+    // A file that cannot have a second name is not compared with the others: its number may be not unique.
+    fn file(&mut self,i:u32,hi:u64,one_name:bool){
         let (lo,size,parent)={let e=self.get(i);(e.key,e.size,e.parent)};
         if hi!=0{self.high.insert(i,hi);}
-        if lo==0&&hi==0{self.adjust(parent,size,true);return;}
+        if one_name||(lo==0&&hi==0){self.adjust(parent,size,true);return;}
         let first=self.lookup(i,lo,hi);
         if first==0{self.adjust(parent,size,true);return;}
         self.merge(i,first,parent,size)
@@ -229,19 +232,19 @@ impl Tree{
         while !p.is_empty(){
             if p.len()<40{return false}
             let parent=u32at(p,32);let k=u32at(p,36)&65535;let n=(u32at(p,36)>>16)as usize;
-            if (k>7&&k!=256)||(k==256&&n<=24)||n>4096+name_offset(p)-40||40+n>p.len()||parent>=self.count||self.kind(parent)!=DIR||
+            if (k>7&&k!=256&&k!=ONE_NAME)||(k==256&&n<=24)||n>4096+name_offset(p)-40||40+n>p.len()||parent>=self.count||self.kind(parent)!=DIR||
                (cfg!(windows)&&n%2!=0)||self.count>=0x7ffff000{return false}
-            if k==0||k==256{let s=u64at(p,0);let l=u64at(p,8);if s>room||l>logical{return false}room-=s;logical-=l;}
+            if k&255==0{let s=u64at(p,0);let l=u64at(p,8);if s>room||l>logical{return false}room-=s;logical-=l;}
             p=&p[40+n..];
         }
         while !buf.is_empty(){
             let size=u64at(buf,0);let value=u64at(buf,8);let lo=u64at(buf,16);let hi=u64at(buf,24);
-            let parent=u32at(buf,32);let kind=(u32at(buf,36)&255)as u16;let n=(u32at(buf,36)>>16)as usize;
+            let parent=u32at(buf,32);let kind=(u32at(buf,36)&255)as u16;let one_name=u32at(buf,36)&65535==ONE_NAME;let n=(u32at(buf,36)>>16)as usize;
             let next=self.get(parent).child;
             let i=self.insert(Node{parent,size:if kind==0{size}else{0},key:if kind<=2{lo}else{value},next,child:0,offset:0},kind,&buf[name_offset(buf)..40+n]);
             self.edit(parent).child=i;
             match kind{
-                0=>{self.files+=1;self.logical+=value;self.record_length(i,value);self.file(i,hi);if let Some(f)=Fork::read(buf){self.set_fork(i,Some(f));}}
+                0=>{self.files+=1;self.logical+=value;self.record_length(i,value);self.file(i,hi,one_name);if let Some(f)=Fork::read(buf){self.set_fork(i,Some(f));}}
                 DIR=>{self.folders+=1;if hi!=0{self.high.insert(i,hi);}},
                 _=>{
                     if kind==2&&hi!=0{self.high.insert(i,hi);}

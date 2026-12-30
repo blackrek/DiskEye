@@ -115,7 +115,7 @@ impl Tree{
                 let header=u32at(buf,36);
                 let n=40+(header>>16)as usize;
                 let raw=header as u16;let kind=raw&255;
-                if n<=name_offset(buf)||n>buf.len()||(raw>7&&raw!=256){return Err(())}
+                if n<=name_offset(buf)||n>buf.len()||(raw>7&&raw!=256&&raw as u32!=ONE_NAME){return Err(())}
                 let key=(u64at(buf,16),u64at(buf,24));
                 let name=&buf[name_offset(buf)..n];
                 let old=names.get(name).copied();

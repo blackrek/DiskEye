@@ -369,13 +369,7 @@ inline Found describeSource(const Path& path,Binding& out){
     if(tag.FileAttributes==INVALID_FILE_ATTRIBUTES)return NoDisk;
     if(!(tag.FileAttributes&FILE_ATTRIBUTE_DIRECTORY)||
        ((tag.FileAttributes&FILE_ATTRIBUTE_REPARSE_POINT)&&IsReparseTagNameSurrogate(tag.ReparseTag)))return Replaced;
-    FILE_ID_INFO id{};BY_HANDLE_FILE_INFORMATION old{};
-    if(GetFileInformationByHandleEx(file.h,FileIdInfo,&id,sizeof(id))){
-        B key[2];memcpy(key,id.FileId.Identifier,16);
-        out.volume=id.VolumeSerialNumber;out.lo=key[0];out.hi=key[1];
-    }else if(GetFileInformationByHandle(file.h,&old)){
-        out.volume=old.dwVolumeSerialNumber;out.lo=B(old.nFileIndexHigh)<<32|old.nFileIndexLow;
-    }
+    if(reader::FileKey key;reader::keyOf(file.h,key)){out.volume=key.volume;out.lo=key.lo;out.hi=key.hi;}
     out.verified=out.volume&&(out.lo||out.hi||path.size()==3);
 #else
     struct stat st{};struct statfs fs{};

@@ -27,10 +27,9 @@ static Target object(const fs::path& folder,const fs::path& file,U kind){
     t.device=identity.volume;t.source=identity.file;
 #ifdef _WIN32
     reader::FileHandle f(file.native());
-    FILE_ID_INFO key{};
-    assert(GetFileInformationByHandleEx(f.h,FileIdInfo,&key,sizeof(key)));
-    B id[2];memcpy(id,key.FileId.Identifier,16);
-    t.item.lo=id[0];t.item.hi=id[1];
+    reader::FileKey key;
+    assert(reader::keyOf(f.h,key));
+    t.item.lo=key.lo;t.item.hi=key.hi;
 #else
     struct stat st{};assert(!lstat(file.c_str(),&st));t.item.lo=st.st_ino;
 #endif
@@ -434,18 +433,53 @@ static void trial(){
     }
 #endif
 }
+// A disk with a simple file system: no second names, and the number of a file changes with its place.
+static void simpleTrial(const fs::path& disk){
+    auto folder=disk/"diskeye-actions";
+    assert(fs::create_directory(folder));
+    for(bool erase:{false,true})for(U kind:{0u,1u}){
+        auto file=folder/(string(erase?"erase":"bin")+(kind?"-folder":"-file"));
+        if(kind){fs::create_directory(file);writeSample(file/"inside");}else writeSample(file);
+        writeSample(folder/"keep");
+        UI ui;ui.start(folder.native());waitReady(ui);
+        assert(ui.info.files==2&&!ui.info.links&&ui.info.logical==8192);
+        auto row=std::find_if(ui.list.begin(),ui.list.end(),[&](auto& e){return e.label==utf8(file.filename());});
+        assert(row!=ui.list.end());
+        auto entry=ui.context({Open,row->id});
+        assert(entry&&entry->writable);
+        live_hold(ui.session,1);
+        auto job=std::make_shared<FileAction>(*entry,erase);
+        assert(verifyContents(*job,job->before));
+        int state=executeAction(*job);
+        if(!erase&&job->reason==NoBin){
+            printf("no bin: %s\n",job->refusal().c_str());
+            assert(state==Failed&&existsEntry(file));fs::remove_all(file);
+        }else{
+            assert(state==Finished&&!existsEntry(file));
+            job->state=Finished;ui.operation=job;waitReady(ui);
+            assert(ui.info.files==1&&ui.info.logical==4096);
+        }
+        intact(folder/"keep");ui.close();fs::remove(folder/"keep");
+    }
+    assert(fs::remove(folder));
+    puts("simple disk OK");
+}
 #ifndef RECLAIM_TEST
 #ifdef _WIN32
 int wmain(int argc,wchar_t** argv){
     if(argc==3&&Path(argv[1])==L"--reader")return reader::run(argv[2]);
     setvbuf(stdout,nullptr,_IONBF,0);
     assert(SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)));
-    trial();CoUninitialize();
+    if(argc==3&&Path(argv[1])==L"--simple")simpleTrial(argv[2]);else trial();
+    CoUninitialize();
 #else
 int main(int argc,char** argv){
     if(argc>=3&&Path(argv[1])=="--reader")return reader::run(argv[2],argc==4&&Path(argv[3])=="--limited");
     setvbuf(stdout,nullptr,_IONBF,0);
-    @autoreleasepool{disksTrial();trial();}
+    @autoreleasepool{
+        if(argc==3&&Path(argv[1])=="--simple")simpleTrial(argv[2]);
+        else{disksTrial();trial();}
+    }
 #endif
     return 0;
 }

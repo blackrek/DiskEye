@@ -46,11 +46,10 @@ U eligible(Path path,B lo,B hi,bool root,std::unordered_set<Path>* plain){
     HANDLE h=CreateFileW(path.c_str(),FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
         nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT|FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_NO_RECALL,nullptr);
     if(h==INVALID_HANDLE_VALUE)return GetLastError();
-    FILE_ID_INFO actual{};bool ok=GetFileInformationByHandleEx(h,FileIdInfo,&actual,sizeof(actual));
+    FileKey actual;bool ok=keyOf(h,actual);
     DWORD error=GetLastError();CloseHandle(h);
     if(!ok)return error?error:changed;
-    B id[2];memcpy(id,actual.FileId.Identifier,16);
-    if(id[0]!=lo||id[1]!=hi||!(lo|hi))return changed;
+    if(actual.lo!=lo||actual.hi!=hi||!(lo|hi))return changed;
 #else
     Identity current;
     if(!identify(path,current)||current.file!=lo||current.volume!=initial.volume||hi||!lo)return changed;

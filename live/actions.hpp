@@ -17,7 +17,7 @@ struct Stamp{
     bool operator==(const Stamp&) const=default;
 };
 // Why a check or an operation was refused. Shown to the user as one short line.
-enum Refusal {NoReason,Gone,Protected,NoRights,CloudInside,VolumeInside,Locked,BadName,InUse};
+enum Refusal {NoReason,Gone,Protected,NoRights,CloudInside,VolumeInside,Locked,BadName,InUse,NoBin};
 enum ActionState {Checking,Confirm,Working,Finished,Stale,Failed,Unavailable,Updating};
 struct FileAction {
     Target target;
@@ -69,6 +69,7 @@ struct FileAction {
         case Locked:return T.refuse_locked;
         case BadName:return T.refuse_name;
         case InUse:return T.refuse_busy;
+        case NoBin:return T.refuse_no_bin;
         case Gone:return T.refuse_gone;
         default:return T.refuse_other;
         }
@@ -114,13 +115,12 @@ inline bool inspect(const Target& t,Stamp& stamp){
     auto parent=full.substr(0,full.find_last_of(L'\\')+1);
     if(reader::eligible(parent,0,0,true))return false;
     reader::FileHandle f(full);
-    FILE_ID_INFO key{};FILE_BASIC_INFO attrs{};FILE_STANDARD_INFO st{};BY_HANDLE_FILE_INFORMATION data{};
+    reader::FileKey key;FILE_BASIC_INFO attrs{};FILE_STANDARD_INFO st{};BY_HANDLE_FILE_INFORMATION data{};
     if(f.h==INVALID_HANDLE_VALUE||!GetFileInformationByHandle(f.h,&data)||data.dwVolumeSerialNumber!=t.device||
-       !GetFileInformationByHandleEx(f.h,FileIdInfo,&key,sizeof(key))||
+       !reader::keyOf(f.h,key)||
        !GetFileInformationByHandleEx(f.h,FileBasicInfo,&attrs,sizeof(attrs))||
        !GetFileInformationByHandleEx(f.h,FileStandardInfo,&st,sizeof(st))||st.DeletePending)return false;
-    B id[2];memcpy(id,key.FileId.Identifier,16);
-    if(t.item.lo!=id[0]||t.item.hi!=id[1])return false;
+    if(t.item.lo!=key.lo||t.item.hi!=key.hi)return false;
     DWORD flags=attrs.FileAttributes;
     if(flags&(FILE_ATTRIBUTE_SYSTEM|FILE_ATTRIBUTE_OFFLINE|0x40000|0x400000))return false;
     if(t.item.kind==2){
@@ -138,7 +138,9 @@ struct DeleteGuard final : Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeC
     HRESULT error=S_OK;
     ComPtr<IShellItem> recycled;
     HRESULT STDMETHODCALLTYPE PreDeleteItem(DWORD flags,IShellItem* item)override{
-        if(!job||!item||bool(flags&TSF_DELETE_RECYCLE_IF_POSSIBLE)==job->permanent)return E_ABORT;
+        if(!job||!item)return E_ABORT;
+        const bool bin=flags&TSF_DELETE_RECYCLE_IF_POSSIBLE;
+        if(bin==job->permanent){if(!bin)job->reason=NoBin;return E_ABORT;}
         PWSTR path=nullptr;
         if(FAILED(item->GetDisplayName(SIGDN_FILESYSPATH,&path)))return E_ABORT;
         Path actual(path);CoTaskMemFree(path);
@@ -167,6 +169,11 @@ struct DeleteGuard final : Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeC
     OK(UpdateProgress,(UINT,UINT)) OK(ResetTimer,()) OK(PauseTimer,()) OK(ResumeTimer,())
 #undef OK
 };
+// On FAT32 and exFAT the number of a file is its place on the disk: it changes when the file is moved.
+inline bool steadyNumbers(HANDLE h){
+    DWORD flags=0;
+    return GetVolumeInformationByHandleW(h,nullptr,0,nullptr,nullptr,&flags,nullptr,0)&&flags&FILE_SUPPORTS_OPEN_BY_FILE_ID;
+}
 inline int attempt(const FileAction& task,ComPtr<IShellItem>* destination,Path* recycledPath){
     auto p=wide(task.target.item.label);
     if(FAILED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)))return Failed;
@@ -195,10 +202,8 @@ inline int attempt(const FileAction& task,ComPtr<IShellItem>* destination,Path* 
         if(!guard->recycled||FAILED(guard->recycled->GetDisplayName(SIGDN_FILESYSPATH,&saved)))return Failed;
         *recycledPath=saved;CoTaskMemFree(saved);
         reader::FileHandle moved(*recycledPath);
-        FILE_ID_INFO id{};
-        if(!GetFileInformationByHandleEx(moved.h,FileIdInfo,&id,sizeof(id)))return Failed;
-        B key[2];memcpy(key,id.FileId.Identifier,16);
-        if(key[0]!=task.target.item.lo||key[1]!=task.target.item.hi)return Failed;
+        reader::FileKey key;
+        if(!reader::keyOf(moved.h,key)||(steadyNumbers(moved.h)&&(key.lo!=task.target.item.lo||key.hi!=task.target.item.hi)))return Failed;
     }
     return GetFileAttributesW(p.c_str())==INVALID_FILE_ATTRIBUTES&&GetLastError()==ERROR_FILE_NOT_FOUND?Finished:Failed;
 }
@@ -231,6 +236,13 @@ inline bool inspect(const Target& t,Stamp& stamp){
     stamp={B(st.st_mtimespec.tv_sec)*1000000000+st.st_mtimespec.tv_nsec,st.st_nlink,B(st.st_size)};
     return true;
 }
+// On FAT32 and exFAT the number of a file is its place on the disk: it changes when the file is moved.
+inline bool steadyNumbers(const char* path){
+    struct statfs fs{};
+    if(statfs(path,&fs))return false;
+    std::string_view kind=fs.f_fstypename;
+    return kind!="msdos"&&kind!="exfat";
+}
 inline int perform(const FileAction& task,Path* destination=nullptr){
     @autoreleasepool{
         auto& e=task.target.item;
@@ -244,9 +256,10 @@ inline int perform(const FileAction& task,Path* destination=nullptr){
             [manager trashItemAtURL:url resultingItemURL:&moved error:&error];
         struct stat check{};
         if(!ok&&(error.code==NSFileWriteNoPermissionError||error.code==NSFileReadNoPermissionError))task.reason=NoRights;
+        if(!ok&&error.code==NSFeatureUnsupportedError)task.reason=NoBin;
         if(!ok||!lstat(e.label.c_str(),&check)||errno!=ENOENT)return Failed;
         if(!task.permanent&&(!moved||lstat(moved.fileSystemRepresentation,&check)||
-           check.st_ino!=e.lo||B(check.st_dev)!=task.target.device))return Failed;
+           B(check.st_dev)!=task.target.device||(check.st_ino!=e.lo&&steadyNumbers(moved.fileSystemRepresentation))))return Failed;
         if(destination&&moved)*destination=moved.fileSystemRepresentation;
         return Finished;
     }
@@ -377,9 +390,9 @@ inline bool verifyContents(const FileAction& task,Stamp& result){
     ReleaseEstimate estimate(result,t.device);
 #ifdef _WIN32
     reader::FileHandle root(t.root);
-    FILE_ID_INFO volumeId{};
-    if(root.h==INVALID_HANDLE_VALUE||!GetFileInformationByHandleEx(root.h,FileIdInfo,&volumeId,sizeof(volumeId)))result.known=false;
-    else estimate.volume=volumeId.VolumeSerialNumber;
+    reader::FileKey key;
+    if(root.h==INVALID_HANDLE_VALUE||!reader::keyOf(root.h,key))result.known=false;
+    else estimate.volume=key.volume;
     Path selectedPath=L"\\\\?\\"+wide(t.item.label);
 #else
     auto& selectedPath=t.item.label;
@@ -390,7 +403,7 @@ inline bool verifyContents(const FileAction& task,Stamp& result){
     }
     std::vector<Path> pending{selectedPath};
 #ifdef _WIN32
-    std::vector<B> buffer(8192);
+    std::vector<B> buffer(8192);reader::U way=0;
 #endif
     while(!pending.empty()){
         if(task.cancelled)return false;
@@ -403,40 +416,25 @@ inline bool verifyContents(const FileAction& task,Stamp& result){
         FILE_ATTRIBUTE_TAG_INFO own{};
         if(!GetFileInformationByHandleEx(dir.h,FileAttributeTagInfo,&own,sizeof(own))||
            (own.FileAttributes&FILE_ATTRIBUTE_REPARSE_POINT))return refuse(Gone);
-        const DWORD size=DWORD(buffer.size()*8);
-        for(bool first=true;;first=false){
+        Refusal refused=NoReason;
+        DWORD code=reader::listFolder(dir.h,buffer,way,[&](const reader::FolderEntry& e){
+            auto stop=[&](Refusal why){refused=why;return false;};
             if(task.cancelled)return false;
-            if(!GetFileInformationByHandleEx(dir.h,first?FileIdExtdDirectoryRestartInfo:FileIdExtdDirectoryInfo,buffer.data(),size)){
-                auto code=GetLastError();
-                if(code==ERROR_NO_MORE_FILES||code==ERROR_FILE_NOT_FOUND)break;
-                return refuse(code==ERROR_ACCESS_DENIED?NoRights:Gone);
-            }
-            for(size_t at=0;;){
-                constexpr size_t base=offsetof(FILE_ID_EXTD_DIR_INFO,FileName);
-                if(at+base>size)return refuse(Gone);
-                auto& e=*reinterpret_cast<const FILE_ID_EXTD_DIR_INFO*>(reinterpret_cast<const char*>(buffer.data())+at);
-                if(at+base+e.FileNameLength>size)return refuse(Gone);
-                Path name(e.FileName,e.FileNameLength/2);
-                if(name!=L"."&&name!=L".."){
-                    if(name.empty()||name.back()==L' '||name.back()==L'.')return refuse(BadName);
-                    const DWORD flags=e.FileAttributes;
-                    if(flags&(FILE_ATTRIBUTE_OFFLINE|0x40000|0x400000))return refuse(CloudInside);
-                    Path child=path+reader::sep+name;
-                    if(flags&FILE_ATTRIBUTE_REPARSE_POINT){
-                        if((e.ReparsePointTag&0xffff0fff)==0x9000001a)return refuse(CloudInside);
-                        if(!removableLink(child,e.ReparsePointTag))return refuse(VolumeInside);
-                        ++result.redirects;
-                    }else if(flags&FILE_ATTRIBUTE_DIRECTORY){++result.folders;pending.push_back(std::move(child));}
-                    else{
-                        B id[2];memcpy(id,e.FileId.Identifier,16);
-                        ++result.files;++task.seen;
-                        estimate.add(child,id[0],id[1],0,0);
-                    }
-                }
-                if(!e.NextEntryOffset)break;
-                at+=e.NextEntryOffset;
-            }
-        }
+            if(e.name.empty()||e.name.back()==L' '||e.name.back()==L'.')return stop(BadName);
+            const DWORD flags=e.attributes;
+            if(flags&(FILE_ATTRIBUTE_OFFLINE|0x40000|0x400000))return stop(CloudInside);
+            Path child=path+reader::sep;child+=e.name;
+            if(flags&FILE_ATTRIBUTE_REPARSE_POINT){
+                if((e.tag&0xffff0fff)==0x9000001a)return stop(CloudInside);
+                if(!removableLink(child,e.tag))return stop(VolumeInside);
+                ++result.redirects;
+            }else if(flags&FILE_ATTRIBUTE_DIRECTORY){++result.folders;pending.push_back(std::move(child));}
+            else{++result.files;++task.seen;estimate.add(child,e.lo,e.hi,0,0);}
+            return true;
+        });
+        if(task.cancelled)return false;
+        if(refused)return refuse(refused);
+        if(code)return refuse(code==ERROR_ACCESS_DENIED?NoRights:Gone);
 #else
         int fd=open(path.c_str(),O_RDONLY|O_CLOEXEC|O_DIRECTORY|O_NOFOLLOW);
         if(fd<0)return refuse(errno==EACCES||errno==EPERM?NoRights:Gone);

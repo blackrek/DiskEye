@@ -296,6 +296,7 @@ refuse_volume = Another disk is mounted inside. It cannot be deleted
 refuse_locked = There is a protected file. It cannot be deleted
 refuse_name = The name is not supported. It cannot be deleted
 refuse_busy = In use by another program
+refuse_no_bin = This disk has no bin. Use “Delete without the bin…”
 refuse_gone = The object has changed or is gone
 refuse_other = Could not delete
 

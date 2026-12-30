@@ -41,7 +41,7 @@ Open on the map, show in File Explorer or Finder, copy the path, delete.
 
 **Deleting always asks first**, and Cancel is the default.
 
-- **To the bin** can be undone.
+- **To the bin** can be undone. USB sticks usually have no bin: then the program says so, and the file stays.
 - **Without the bin** cannot. Before you confirm, you see how many files and how much space it affects. Anything that appears in the folder before the deletion is deleted too.
 - Links inside a folder are removed themselves, and what they point to stays.
 - System folders, your profile folder, and folders that contain cloud files or another disk cannot be deleted here.

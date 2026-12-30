@@ -169,9 +169,9 @@ extern "C" B watch_named(const void* data,U n,const void* rel,U m,B lo,B hi){
     if(suffix.find_first_of(L":/")!=Path::npos)return UINT64_MAX;
     auto path=root+suffix;
     if(eligible(path.substr(0,path.rfind(sep)+1),0,0,true))return UINT64_MAX;
-    FileHandle h(root);FILE_ID_INFO info{};
-    if(h.h==INVALID_HANDLE_VALUE||!GetFileInformationByHandleEx(h.h,FileIdInfo,&info,sizeof(info)))return UINT64_MAX;
-    auto result=describe(path,info.VolumeSerialNumber,lo,hi);
+    FileHandle h(root);FileKey info;
+    if(h.h==INVALID_HANDLE_VALUE||!keyOf(h.h,info))return UINT64_MAX;
+    auto result=describe(path,info.volume,lo,hi);
     return result.code?UINT64_MAX:result.extra;
 }
 #endif

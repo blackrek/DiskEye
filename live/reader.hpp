@@ -47,6 +47,8 @@ static dev_t volume;
 constexpr char dataVolume[]="/System/Volumes/Data";
 #endif
 enum Kind:uint16_t {File,Folder,Link,Denied,Cloud,Mount,Failed,Other};
+// Marks beside the kind of a file: a description of its clone follows, or the file cannot have a second name.
+constexpr uint16_t withFork=256,oneName=512;
 // Re-check only in the reader process, without retaining an open root handle.
 struct Identity {
     B volume=0,file=0;
@@ -72,6 +74,73 @@ static bool identify(const Path& path,Identity& result){
 #endif
     return true;
 }
+#ifdef _WIN32
+// The numbers by which Windows knows a volume and a file on it. FAT32 and exFAT have only the older, shorter ones.
+struct FileKey{B volume=0,lo=0,hi=0;};
+static bool keyOf(HANDLE h,FileKey& key){
+    FILE_ID_INFO id{};
+    if(GetFileInformationByHandleEx(h,FileIdInfo,&id,sizeof(id))){
+        B part[2];memcpy(part,id.FileId.Identifier,16);
+        key={id.VolumeSerialNumber,part[0],part[1]};return true;
+    }
+    BY_HANDLE_FILE_INFORMATION old{};
+    if(!GetFileInformationByHandle(h,&old))return false;
+    key={old.dwVolumeSerialNumber,(B(old.nFileIndexHigh)<<32)|old.nFileIndexLow,0};return true;
+}
+// The question was not understood: the file system is too simple for it, or the server too old.
+static bool unknownQuestion(DWORD code){
+    return code==ERROR_INVALID_PARAMETER||code==ERROR_NOT_SUPPORTED||code==ERROR_INVALID_LEVEL||code==ERROR_INVALID_FUNCTION;
+}
+// Three ways to list a folder, from the newest to the oldest. NTFS answers the first one, FAT32 and exFAT the second,
+// a simple network server may know only the last one, without numbers of files. The entries begin alike.
+struct Listing{FILE_INFO_BY_HANDLE_CLASS first,next;size_t name,tag,id,length;};
+constexpr Listing listings[]={
+    {FileIdExtdDirectoryRestartInfo,FileIdExtdDirectoryInfo,offsetof(FILE_ID_EXTD_DIR_INFO,FileName),
+        offsetof(FILE_ID_EXTD_DIR_INFO,ReparsePointTag),offsetof(FILE_ID_EXTD_DIR_INFO,FileId),16},
+    {FileIdBothDirectoryRestartInfo,FileIdBothDirectoryInfo,offsetof(FILE_ID_BOTH_DIR_INFO,FileName),
+        offsetof(FILE_ID_BOTH_DIR_INFO,EaSize),offsetof(FILE_ID_BOTH_DIR_INFO,FileId),8},
+    {FileFullDirectoryRestartInfo,FileFullDirectoryInfo,offsetof(FILE_FULL_DIR_INFO,FileName),
+        offsetof(FILE_FULL_DIR_INFO,EaSize),0,0}};
+struct FolderEntry{std::wstring_view name;DWORD attributes,tag;B allocated,length,lo,hi;};
+// Gives the entries of an open folder to `each` until it returns false. Returns an error of Windows, or zero.
+// `way` is the listing to begin with, and then the one the disk understood.
+template<class Each>static DWORD listFolder(HANDLE h,std::vector<B>& block,U& way,Each each){
+    const size_t room=block.size()*sizeof(B);
+    auto buf=reinterpret_cast<const char*>(block.data());
+    for(bool start=true;;){
+        const Listing& l=listings[way];
+        if(!GetFileInformationByHandleEx(h,start?l.first:l.next,block.data(),DWORD(room))){
+            DWORD code=GetLastError();
+            if(code==ERROR_NO_MORE_FILES||code==ERROR_FILE_NOT_FOUND)return 0;
+            if(!start||way+1==std::size(listings)||!unknownQuestion(code))return code;
+            ++way;continue;
+        }
+        start=false;
+        for(size_t at=0;;){
+            if(at+l.name>room)return ERROR_BAD_LENGTH;
+            auto& x=*reinterpret_cast<const FILE_FULL_DIR_INFO*>(buf+at);
+            if(at+l.name+x.FileNameLength>room||x.FileNameLength%2)return ERROR_BAD_LENGTH;
+            FolderEntry e{{reinterpret_cast<const wchar_t*>(buf+at+l.name),x.FileNameLength/2},x.FileAttributes,0,
+                B(x.AllocationSize.QuadPart),B(x.EndOfFile.QuadPart),0,0};
+            if(e.name!=L"."&&e.name!=L".."){
+                // Without a reparse point the older listings keep another number in the place of the tag.
+                if(!way||e.attributes&FILE_ATTRIBUTE_REPARSE_POINT)memcpy(&e.tag,buf+at+l.tag,sizeof(e.tag));
+                B id[2]{};memcpy(id,buf+at+l.id,l.length);e.lo=id[0];e.hi=id[1];
+                if(!each(e))return 0;
+            }
+            if(!x.NextEntryOffset)break;
+            if(x.NextEntryOffset<l.name||x.NextEntryOffset%8)return ERROR_BAD_LENGTH;
+            at+=x.NextEntryOffset;
+        }
+    }
+}
+// Whether a file on this disk can have several names. A server is trusted to number its files.
+static bool severalNames(HANDLE h){
+    FILE_REMOTE_PROTOCOL_INFO remote{};DWORD flags=0;
+    return GetFileInformationByHandleEx(h,FileRemoteProtocolInfo,&remote,sizeof(remote))||
+        !GetVolumeInformationByHandleW(h,nullptr,0,nullptr,nullptr,&flags,nullptr,0)||flags&FILE_SUPPORTS_HARD_LINKS;
+}
+#endif
 static void checkOrigin(){
     Identity now;
     if(!identify(origin,now)||now!=initial)std::_Exit(7);
@@ -138,6 +207,8 @@ struct Batch{
     std::vector<Pending> pending;
     double last=stamp();
     bool first=true;
+    // The listing this disk understands, and whether a file on it has one name only: not known yet, no, yes.
+    U way=0;int single=-1;
     void flush(const Job& j){
         if(!used)return;
         if(q.shallow){
@@ -167,7 +238,7 @@ struct Batch{
         if(n>4096){if(q.shallow){q.rootError=0xffff0004;return;}std::_Exit(4);}
         auto extra=fork?sizeof(Fork):0;
         if(used+sizeof(Record)+n+extra>sizeof(data))flush(j);
-        Record r{bytes,logical,lo,hi,j.id,uint16_t(fork?256:kind),uint16_t(n+extra)};
+        Record r{bytes,logical,lo,hi,j.id,uint16_t(fork?withFork:kind==File&&single>0?oneName:kind),uint16_t(n+extra)};
         memcpy(data+used,&r,sizeof(r));if(fork)memcpy(data+used+sizeof(r),fork,sizeof(Fork));
         memcpy(data+used+sizeof(r)+extra,name.data(),n);
         used+=U(sizeof(r)+n+extra);++items;
@@ -200,43 +271,22 @@ struct Batch{
             }
         }
         if(q.shallow){
-            FILE_ID_INFO file{};B ids[2]{};
-            if(!GetFileInformationByHandleEx(h,FileIdInfo,&file,sizeof(file))){CloseHandle(h);q.rootError=1;return;}
-            memcpy(ids,file.FileId.Identifier,16);
-            if(ids[0]!=q.expectedLo||ids[1]!=q.expectedHi){CloseHandle(h);q.rootError=1;return;}
+            FileKey key;
+            if(!keyOf(h,key)||key.lo!=q.expectedLo||key.hi!=q.expectedHi){CloseHandle(h);q.rootError=1;return;}
         }
         // On the heap: a thread-local array of this size would be stored in the program file and given to every thread.
-        constexpr size_t room=65536;
-        static thread_local std::vector<B> block(room/sizeof(B));
-        auto buf=reinterpret_cast<char*>(block.data());
-        bool start=true;
-        for(;;){
-            if(q.shallow&&q.rootError)break;
-            if(!GetFileInformationByHandleEx(h,start?FileIdExtdDirectoryRestartInfo:FileIdExtdDirectoryInfo,buf,room)){
-                DWORD code=GetLastError();
-                if(code!=ERROR_NO_MORE_FILES&&code!=ERROR_FILE_NOT_FOUND)error(j,code);
-                break;
-            }
-            start=false;
-            size_t at=0;
-            for(;;){
-                constexpr auto base=offsetof(FILE_ID_EXTD_DIR_INFO,FileName);
-                if(at+base>room){error(j,ERROR_BAD_LENGTH);CloseHandle(h);return;}
-                auto& x=*reinterpret_cast<FILE_ID_EXTD_DIR_INFO*>(buf+at);
-                if(at+base+x.FileNameLength>room||x.FileNameLength%2){error(j,ERROR_BAD_LENGTH);CloseHandle(h);return;}
-                Path name(x.FileName,x.FileNameLength/2);
-                if(name!=L"."&&name!=L".."){
-                    DWORD attr=x.FileAttributes;
-                    bool cloud=(attr&(FILE_ATTRIBUTE_OFFLINE|0x40000|0x400000))||(x.ReparsePointTag&0xffff0fff)==0x9000001a;
-                    Kind k=cloud?Cloud:attr&FILE_ATTRIBUTE_REPARSE_POINT?Link:attr&FILE_ATTRIBUTE_DIRECTORY?Folder:File;
-                    B id[2];memcpy(id,x.FileId.Identifier,16);
-                    emit(j,name,k,k==File?B(x.AllocationSize.QuadPart):0,k==File?B(x.EndOfFile.QuadPart):0,id[0],id[1]);
-                }
-                if(!x.NextEntryOffset)break;
-                if(x.NextEntryOffset<base||x.NextEntryOffset%8){error(j,ERROR_BAD_LENGTH);CloseHandle(h);return;}
-                at+=x.NextEntryOffset;
-            }
-        }
+        static thread_local std::vector<B> block(8192);
+        DWORD code=listFolder(h,block,way,[&](const FolderEntry& e){
+            if(q.shallow&&q.rootError)return false;
+            const DWORD attr=e.attributes;
+            bool cloud=(attr&(FILE_ATTRIBUTE_OFFLINE|0x40000|0x400000))||(e.tag&0xffff0fff)==0x9000001a;
+            Kind k=cloud?Cloud:attr&FILE_ATTRIBUTE_REPARSE_POINT?Link:attr&FILE_ATTRIBUTE_DIRECTORY?Folder:File;
+            // The older numbers of files are not promised to be unique. It matters only where a file can have two names.
+            if(way&&single<0)single=!severalNames(h);
+            emit(j,Path(e.name),k,k==File?e.allocated:0,k==File?e.length:0,e.lo,e.hi);
+            return true;
+        });
+        if(code)error(j,code);
         CloseHandle(h);
 #else
         int flags=O_RDONLY|O_CLOEXEC|O_DIRECTORY|O_NOFOLLOW;
@@ -307,8 +357,14 @@ struct Batch{
                 }
                 if(k==File&&(x.length<offsetof(Row,mainData)||(x.attrs.fileattr&baseAttrs)!=baseAttrs||
                             x.allocated<0||x.logical<0)){error(j,ENOTSUP,name);continue;}
+                // FAT32 answers zero here and leaves out the space of the content. The number of blocks it knows.
+                if(k==File&&!x.allocated&&x.logical&&!(x.attrs.fileattr&ATTR_FILE_DATAALLOCSIZE)){
+                    struct stat own{};
+                    if(!fstatat(fd,name.c_str(),&own,AT_SYMLINK_NOFOLLOW)&&own.st_ino==x.ino)x.allocated=own.st_blocks*512;
+                }
                 Fork f{};bool extra=false;
-                if(k==File&&x.allocated>0){
+                // A file system that leaves out the space of the content has no clones either.
+                if(k==File&&x.allocated>0&&(!al.forkattr||x.attrs.fileattr&ATTR_FILE_DATAALLOCSIZE)){
                     bool counted=al.forkattr&ATTR_CMNEXT_CLONE_REFCNT;
                     bool valid=al.forkattr&&x.length>=(counted?sizeof(Row):offsetof(Row,refs))&&(x.attrs.fileattr&al.fileattr)==al.fileattr&&
                         (x.attrs.forkattr&al.forkattr)==al.forkattr&&x.mainData>=0&&x.mainData<=x.allocated&&

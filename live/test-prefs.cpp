@@ -261,6 +261,33 @@ static void themes(){
     answer=DarkTheme;ui.activate({SetTheme});EXPECT(dark&&dressed==4);
     answer=SystemTheme;ui.activate({SetTheme});EXPECT(!dark&&dressed==5);
 }
+#ifdef _WIN32
+// A folder reads the same in each of the three ways. FAT32, exFAT and simple servers do not answer the first one.
+static void listings(const fs::path& folder){
+    auto at=folder/"listings";fs::create_directories(at/"inside");
+    for(int i=0;i<900;++i)std::ofstream(at/(std::to_string(i)+" a file with a name of some length.bin"),std::ios::binary)<<string(size_t(i)*7,'x');
+    HANDLE h=CreateFileW(at.c_str(),FILE_LIST_DIRECTORY,7,nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,nullptr);
+    EXPECT(h!=INVALID_HANDLE_VALUE&&reader::severalNames(h));
+    using Line=std::tuple<Path,DWORD,DWORD,B,B,B,B>;
+    std::set<Line> seen[3];
+    std::vector<B> block(8192);
+    for(U way=0;way<3;++way){
+        U used=way;
+        EXPECT(!reader::listFolder(h,block,used,[&](const reader::FolderEntry& e){
+            seen[way].insert({Path(e.name),e.attributes,e.tag,e.allocated,e.length,way<2?e.lo:0,e.hi});
+            EXPECT(way==2?!e.lo:e.lo!=0);return true;
+        })&&used==way);
+    }
+    EXPECT(seen[0].size()==901&&seen[0]==seen[1]&&seen[2].size()==901);
+    auto a=seen[0].begin();
+    for(auto& line:seen[2]){EXPECT(std::get<0>(line)==std::get<0>(*a)&&std::get<4>(line)==std::get<4>(*a)&&std::get<3>(line)==std::get<3>(*a));++a;}
+    int some=0;U used=0;
+    EXPECT(!reader::listFolder(h,block,used,[&](const reader::FolderEntry&){return ++some<3;})&&some==3);
+    reader::FileKey key;reader::Identity old;
+    EXPECT(reader::keyOf(h,key)&&reader::identify(at.wstring(),old)&&key.lo==old.file&&U(key.volume)==U(old.volume));
+    CloseHandle(h);
+}
+#endif
 static void launch(const fs::path& folder){
     auto name=native(folder/"launch.txt");
     auto source=folder/"source";fs::create_directories(source/"inside");
@@ -1168,7 +1195,7 @@ int main(int argc,char** argv){
     languages(folder);
     file();themes();units();store(folder);panel(folder);launch(folder);behaviour(folder);row(folder);invitation(folder);map(folder);disks();
 #ifdef _WIN32
-    folderMenu();answer();moving();
+    listings(folder);folderMenu();answer();moving();
 #endif
     menus();
     // A made-up language with texts a third longer than the English ones stands for German and the like.

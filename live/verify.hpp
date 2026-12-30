@@ -15,13 +15,12 @@ struct FileHandle {
 Answer inspectLink(const Path& path,B device,B lo,B hi){
     FileHandle f(path);
     if(f.h==INVALID_HANDLE_VALUE)return {0,GetLastError()==ERROR_ACCESS_DENIED?2u:1u};
-    FILE_ID_INFO id{};FILE_STANDARD_INFO st{};FILE_ATTRIBUTE_TAG_INFO attr{};
+    FileKey id;FILE_STANDARD_INFO st{};FILE_ATTRIBUTE_TAG_INFO attr{};
     if(!GetFileInformationByHandleEx(f.h,FileAttributeTagInfo,&attr,sizeof(attr)))return {};
     if(attr.FileAttributes&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_OFFLINE|0x40000|0x400000))return {0,4};
-    if(!GetFileInformationByHandleEx(f.h,FileIdInfo,&id,sizeof(id))||
+    if(!keyOf(f.h,id)||
        !GetFileInformationByHandleEx(f.h,FileStandardInfo,&st,sizeof(st)))return {};
-    B actual[2];memcpy(actual,id.FileId.Identifier,sizeof(actual));
-    if(id.VolumeSerialNumber!=device||actual[0]!=lo||actual[1]!=hi||st.DeletePending)return {0,3};
+    if(id.volume!=device||id.lo!=lo||id.hi!=hi||st.DeletePending)return {0,3};
     if(st.AllocationSize.QuadPart<0||st.Directory||!st.NumberOfLinks)return {};
     return {B(st.AllocationSize.QuadPart),0,st.NumberOfLinks};
 }
@@ -48,9 +47,9 @@ int verify(Path root,bool detailed=false){
     _setmode(_fileno(stdin),_O_BINARY);_setmode(_fileno(stdout),_O_BINARY);
     if(root.rfind(L"\\\\?\\",0)!=0)root=root.rfind(L"\\\\",0)==0?L"\\\\?\\UNC\\"+root.substr(2):L"\\\\?\\"+root;
     if(detailed&&(root.size()<7||root[5]!=L':'||GetDriveTypeW(root.substr(4,3).c_str())!=DRIVE_FIXED))return 2;
-    FileHandle h(root);FILE_ID_INFO id{};
-    if(h.h==INVALID_HANDLE_VALUE||!GetFileInformationByHandleEx(h.h,FileIdInfo,&id,sizeof(id)))return 2;
-    B device=id.VolumeSerialNumber;
+    FileHandle h(root);FileKey id;
+    if(h.h==INVALID_HANDLE_VALUE||!keyOf(h.h,id))return 2;
+    B device=id.volume;
 #else
     struct stat st{};
     if(lstat(root.c_str(),&st)||!S_ISDIR(st.st_mode))return 2;
