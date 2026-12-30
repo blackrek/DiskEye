@@ -14,3 +14,5 @@ printf 'unlock-keychain -p "%s" "%s"\n' "$PASSWORD" "$keychain" | security -i
 security set-keychain-settings "$keychain"
 security lock-keychain "$keychain"
 security find-certificate -c DiskEye "$keychain" > /dev/null
+# On macOS 26 codesign finds a key only in the keychains of the search list.
+security list-keychains -d user | xargs security list-keychains -d user -s "$keychain"

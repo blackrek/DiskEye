@@ -13,7 +13,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.ref }}
+  # A release does not wait for an earlier try of the same version.
+  group: build-${{ github.ref_type == 'tag' && github.sha || github.ref }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 env:
@@ -103,7 +104,9 @@ jobs:
         env:
           KEYCHAIN: ${{ secrets.MAC_SIGNING_KEYCHAIN }}
           PASSWORD: ${{ secrets.MAC_SIGNING_PASSWORD }}
+        shell: bash
         run: |
+          exec > >(tee test.log) 2>&1
           sh signing/import-key.sh
           printf '%s\n' "$PASSWORD" | sh signing/build-signed.sh ${{ matrix.build }}
           signed=$(sed -n "s/^signed='\(.*\)'$/\1/p" install-mac.sh)
@@ -113,13 +116,13 @@ jobs:
         shell: bash
         run: sh live/test-mac.sh ${{ matrix.build }} 2>&1 | tee test.log
       # The page of a run is open to everyone, the full log only after a sign-in.
-      - name: Why the tests failed
-        if: failure() && steps.test.conclusion == 'failure'
+      - name: What failed
+        if: failure() && hashFiles('test.log') != ''
         shell: bash
         run: |
           text=$(tail -n 60 test.log | tr -d '\r')
           text=${text//\%/%25}
-          echo "::error title=Tests::${text//$'\n'/%0A}"
+          echo "::error title=What failed::${text//$'\n'/%0A}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.archive }}
