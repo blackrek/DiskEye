@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.0
+
+The first complete version.
+
+- A map of a disk or a folder that can be used while the scan is still running, and corrects itself when files change.
+- Local disks, USB sticks and network folders. Files that are only in the cloud are not downloaded.
+- What could not be read is shown with the reason, and closed folders can be checked again.
+- Deletion to the bin or without it, always after a question.
+- One small file without other programs: Windows 10 and 11, Mac with Apple silicon and with Intel.
+
 ## 0.10.4
 
 - On Windows the question before a deletion, the right-click menu and the lists in the settings have the look and the language of the program. The buttons of the question say what they do instead of "Yes" and "No".

@@ -398,6 +398,24 @@ static void behaviour(const fs::path& folder){
     EXPECT(wait(ui,[&]{return ui.info.watch==2;},3000));
     ui.close();ui.prefs=Prefs{};ui.applyPrefs();
 }
+// A server that went silent: the reading never answers. The window goes on, "Stop" works at once, and another folder opens.
+static void silence(const fs::path& folder){
+    auto source=folder/"silent-server",other=folder/"after-silence";
+    fs::create_directory(source);fs::create_directory(other);
+    {std::ofstream out(other/"one.bin",std::ios::binary);out<<string(5000,'x');}
+    UI ui;ui.start(native(source));
+    double longest=0;
+    for(auto end=stamp()+700;stamp()<end;std::this_thread::sleep_for(std::chrono::milliseconds(5))){
+        double from=stamp();ui.tick();longest=std::max(longest,stamp()-from);
+    }
+    EXPECT(ui.session&&!ui.info.state&&longest<100);
+    double from=stamp();ui.activate({Stop});
+    EXPECT(wait(ui,[&]{return ui.info.state==2;},5000)&&stamp()-from<1000);
+    ui.start(native(other));
+    EXPECT(wait(ui,[&]{return scanned(ui);})&&ui.info.files==1);
+    from=stamp();ui.close();EXPECT(stamp()-from<1000);
+}
+static int silentReader(){std::this_thread::sleep_for(std::chrono::seconds(20));return 1;}
 // A surface that draws nothing and remembers the words. A letter is as wide on Windows as on a Mac,
 // so the places of the controls can be checked with numbers.
 struct Blank{
@@ -1291,6 +1309,7 @@ static void shots(const fs::path& folder){
 }
 #ifdef _WIN32
 int wmain(int argc,wchar_t** argv){
+    if(argc>=3&&Path(argv[1])==L"--reader"&&Path(argv[2]).ends_with(L"silent-server"))return silentReader();
     if(argc==3&&Path(argv[1])==L"--reader")return reader::run(argv[2]);
     if(argc>=3&&Path(argv[1])==L"--verify")return reader::verify(argv[2]);
     // --bind <settings file> <folder>: settings that open this folder at the start, for a check of the real window.
@@ -1300,6 +1319,7 @@ int wmain(int argc,wchar_t** argv){
     }
 #else
 int main(int argc,char** argv){
+    if(argc>=3&&Path(argv[1])=="--reader"&&Path(argv[2]).ends_with("silent-server"))return silentReader();
     if(argc>=3&&Path(argv[1])=="--reader")return reader::run(argv[2],argc==4&&Path(argv[3])=="--limited");
     if(argc>=3&&Path(argv[1])=="--verify")return reader::verify(argv[2]);
     if(argc==4&&Path(argv[1])=="--bind"){
@@ -1311,7 +1331,7 @@ int main(int argc,char** argv){
     auto folder=fs::canonical(fs::temp_directory_path())/("diskeye-test-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(folder);
     languages(folder);
-    file();strokes();themes();units();store(folder);panel(folder);launch(folder);behaviour(folder);row(folder);invitation(folder);map(folder);disks();
+    file();strokes();themes();units();store(folder);panel(folder);launch(folder);behaviour(folder);silence(folder);row(folder);invitation(folder);map(folder);disks();
 #ifdef _WIN32
     listings(folder);folderMenu();answer();moving();
 #endif
