@@ -1,0 +1,78 @@
+# Build and tests
+
+The program is a core in Rust and a shell in C++. The build has two steps: the core becomes a static library, then the shell is linked with it into one file. There are no third-party libraries.
+
+You need Rust 1.100.1. Other versions will probably work too, but they were not tested.
+
+```sh
+rustup toolchain install 1.100.1 --profile minimal
+```
+
+Without rustup, [live/compiler.py](../live/compiler.py) downloads the compiler and checks its checksums: `python live/compiler.py <folder>`. Then pass the path to `rustc` as the `-Rustc` parameter on Windows or the `RUSTC` variable on a Mac.
+
+## Windows
+
+You need Windows 10 or 11 x64, Visual Studio 2022 or its Build Tools with the "Desktop development with C++" workload, and Python 3: it puts the [language files](../lang/README.md) into the program and runs some of the tests.
+
+```powershell
+.\live\build-win.ps1
+.\live\test-win.ps1
+```
+
+The result is `live\DiskEye.exe`. The script finds Visual Studio by itself. Close DiskEye before a build: an open program cannot be replaced.
+
+## Mac
+
+You need the Command Line Tools (`xcode-select --install`). They include Python 3.
+
+```sh
+sh live/build-mac.sh          # Apple silicon, macOS 26 or later
+sh live/test-mac.sh
+```
+
+The build for Intel, macOS 11 or later, can also be made on Apple silicon. Its tests run only on Intel or under Rosetta.
+
+```sh
+rustup target add x86_64-apple-darwin --toolchain 1.100.1
+sh live/build-mac.sh intel
+sh live/test-mac.sh intel
+```
+
+The results are `live/DiskEye.app` and `live/intel/DiskEye.app`, with the archives `DiskEye-mac.zip` and `DiskEye-mac-intel.zip` in `live`.
+
+Without a key the build gets an ad hoc signature. It works, but macOS forgets the disk access you gave it after every update. How to sign with a permanent key is described in [signing](../signing/README.md).
+
+## What the tests check
+
+| Test | What it checks |
+|---|---|
+| `live.rs --test` | The tree, sizes, shared files, map updates, removal of branches |
+| `lang.py` | Runs in every build: the keys and values in the language files |
+| `test-prefs` | The window without showing it: settings, languages, disk tabs, map, labels, size units. In every language each text has to fit its place |
+| `test-actions` | The bin and deletion in temporary folders, protection of system folders |
+| `test-labels` | 80,000 sector shapes: a name never crosses the edge |
+| `check-watch.py` | Map updates after real changes of files |
+| `check-labels.py` | A full pass of the program over a test folder, with pictures of the window |
+
+The tests create their own temporary folders and remove them. They do not touch your files.
+
+The core is built again only when its sources, the compiler or the options change. To force it, use `-Fresh` on Windows or `DISKEYE_FRESH=1` on a Mac.
+
+**If you write your own test with the program window:** a scan starts a copy of the same file with the `--reader` parameter. Handle this parameter first, or the program will keep starting itself without end.
+
+## Version
+
+The version number is in the file [VERSION](../VERSION). The build puts it into the file properties on Windows and into the application information on a Mac.
+
+## Builds and releases on GitHub
+
+The [workflow](../.github/workflows/build.yml) builds and tests every change for Windows x64, Mac with Apple silicon and Mac with Intel. The files stay in the results of the run for 14 days.
+
+To release a version:
+
+1. Put the new number into `VERSION` and push the change.
+2. Add a tag with the same number and push it: `git tag v0.9.0`, then `git push origin v0.9.0`.
+
+The workflow builds the program again, signs the Mac builds and publishes a release with three files and their checksums. There is no release if the tag does not match `VERSION` or the repository secrets have no signing key.
+
+The signing key is in the secrets `MAC_SIGNING_P12` (a PKCS #12 file in base64) and `MAC_SIGNING_PASSWORD`. Only a release needs them: ordinary Mac builds get an ad hoc signature.

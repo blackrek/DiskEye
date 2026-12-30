@@ -1,0 +1,33 @@
+# Compiler and caches
+.cache/
+__pycache__/
+parts/
+
+# Builds lie next to the sources and stay out of the history
+*.exe
+*.zip
+*.app/
+
+# Intermediate files
+*.obj
+*.lib
+*.a
+*.stamp
+*.pdb
+frame.bgra
+*.res
+*.o
+*.log
+live/version.h
+live/lang.inc
+live/check
+live/check-watch
+live/test-prefs
+live/test-actions
+live/test-labels
+
+# Pictures and measurements made by the tests
+live/*-win.png
+live/*-mac.png
+live/*-win.json
+live/*-mac.json
