@@ -127,22 +127,32 @@ def disk_images(work):
     finally:
         for name,point in points:
             subprocess.run(['hdiutil','detach','-quiet','-force',str(point)],timeout=60)
+def deletion(actions,root,name):
+    run=subprocess.run([str(actions),'--simple',str(root)],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=60)
+    assert run.returncode==0,(name,run.stdout.decode('utf-8','replace'))
+    print(f'{name}, deletion: OK',flush=True)
+def whole(program,root,least,name):
+    got=probe(program,root)
+    assert got['files']>=least['files'] and got['bytes']>=least['bytes'],(name,got)
+    print(f'{name}, the whole disk: OK, {got}',flush=True)
 def disks(program,work):
+    # The programs of the tests, when they were built: deletion and updates of the map.
+    actions=HERE/('test-actions.exe' if WINDOWS else 'test-actions')
+    follow=HERE/('check-watch.exe' if WINDOWS else 'check-watch')
+    failed=[]
+    # One disk that fails does not hide the others.
+    def attempt(check,*args):
+        try:check(*args)
+        except (AssertionError,OSError,subprocess.SubprocessError) as e:
+            failed.append(args[-1]);print(f'{args[-1]}, {check.__name__}: FAILED, {e}',flush=True)
     with disk_images(work) as found:
         for name,root in found:
             expected=make_tree(root/'tree')
-            scan(program,root/'tree',expected,name)
-            whole=probe(program,root)
-            assert whole['files']>=expected['files'] and whole['bytes']>=expected['bytes'],(name,whole)
-            print(f'{name}, the whole disk: OK, {whole}',flush=True)
-            # The programs of the tests, when they were built: deletion and updates of the map.
-            actions=HERE/('test-actions.exe' if WINDOWS else 'test-actions')
-            if name in ('fat32','exfat') and actions.exists():
-                run=subprocess.run([str(actions),'--simple',str(root)],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=60)
-                assert run.returncode==0,(name,run.stdout.decode('utf-8','replace'))
-                print(f'{name}, deletion: OK',flush=True)
-            follow=HERE/('check-watch.exe' if WINDOWS else 'check-watch')
-            if follow.exists():updates(follow,root/'tree',expected['files'],name)
+            attempt(scan,program,root/'tree',expected,name)
+            attempt(whole,program,root,expected,name)
+            if name in ('fat32','exfat') and actions.exists():attempt(deletion,actions,root,name)
+            if follow.exists():attempt(updates,follow,root/'tree',expected['files'],name)
+    assert not failed,'failed disks: '+', '.join(sorted(set(failed)))
 def updates(follow,root,files,name):
     """The open map notices a new file and its deletion."""
     run=subprocess.Popen([str(follow),str(root),str(root)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)

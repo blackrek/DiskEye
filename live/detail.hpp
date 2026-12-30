@@ -6,7 +6,7 @@ static Detail describe(const Path& path,B device,B lo,B hi,U* links=nullptr){
     FileHandle f(path);
     if(f.h==INVALID_HANDLE_VALUE)return {};
     FileKey id;FILE_STANDARD_INFO st{};FILE_ATTRIBUTE_TAG_INFO attr{};
-    if(!GetFileInformationByHandleEx(f.h,FileAttributeTagInfo,&attr,sizeof(attr))||
+    if(!tagOf(f.h,attr)||
        attr.FileAttributes&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_OFFLINE|0x40000|0x400000)||
        !keyOf(f.h,id)||
        !GetFileInformationByHandleEx(f.h,FileStandardInfo,&st,sizeof(st)))return {};

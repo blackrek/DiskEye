@@ -16,7 +16,7 @@ Answer inspectLink(const Path& path,B device,B lo,B hi){
     FileHandle f(path);
     if(f.h==INVALID_HANDLE_VALUE)return {0,GetLastError()==ERROR_ACCESS_DENIED?2u:1u};
     FileKey id;FILE_STANDARD_INFO st{};FILE_ATTRIBUTE_TAG_INFO attr{};
-    if(!GetFileInformationByHandleEx(f.h,FileAttributeTagInfo,&attr,sizeof(attr)))return {};
+    if(!tagOf(f.h,attr))return {};
     if(attr.FileAttributes&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_OFFLINE|0x40000|0x400000))return {0,4};
     if(!keyOf(f.h,id)||
        !GetFileInformationByHandleEx(f.h,FileStandardInfo,&st,sizeof(st)))return {};

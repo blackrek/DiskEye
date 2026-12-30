@@ -125,7 +125,7 @@ inline bool inspect(const Target& t,Stamp& stamp){
     if(flags&(FILE_ATTRIBUTE_SYSTEM|FILE_ATTRIBUTE_OFFLINE|0x40000|0x400000))return false;
     if(t.item.kind==2){
         FILE_ATTRIBUTE_TAG_INFO tag{};
-        if(!GetFileInformationByHandleEx(f.h,FileAttributeTagInfo,&tag,sizeof(tag))||
+        if(!reader::tagOf(f.h,tag)||
            (tag.ReparseTag!=IO_REPARSE_TAG_SYMLINK&&
              !(tag.ReparseTag==IO_REPARSE_TAG_MOUNT_POINT&&localJunction(f.h))))return false;
     }else if((flags&FILE_ATTRIBUTE_REPARSE_POINT)||bool(st.Directory)!=(t.item.kind==1))return false;
@@ -414,7 +414,7 @@ inline bool verifyContents(const FileAction& task,Stamp& result){
             FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT|FILE_FLAG_OPEN_NO_RECALL,nullptr)};
         if(dir.h==INVALID_HANDLE_VALUE)return refuse(GetLastError()==ERROR_ACCESS_DENIED?NoRights:Gone);
         FILE_ATTRIBUTE_TAG_INFO own{};
-        if(!GetFileInformationByHandleEx(dir.h,FileAttributeTagInfo,&own,sizeof(own))||
+        if(!reader::tagOf(dir.h,own)||
            (own.FileAttributes&FILE_ATTRIBUTE_REPARSE_POINT))return refuse(Gone);
         Refusal refused=NoReason;
         DWORD code=reader::listFolder(dir.h,buffer,way,[&](const reader::FolderEntry& e){

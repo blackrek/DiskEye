@@ -91,6 +91,15 @@ static bool keyOf(HANDLE h,FileKey& key){
 static bool unknownQuestion(DWORD code){
     return code==ERROR_INVALID_PARAMETER||code==ERROR_NOT_SUPPORTED||code==ERROR_INVALID_LEVEL||code==ERROR_INVALID_FUNCTION;
 }
+// The attributes of an open file or folder, and what kind of link it is. FAT32 and exFAT have no links
+// and do not know the question about them.
+static bool tagOf(HANDLE h,FILE_ATTRIBUTE_TAG_INFO& tag){
+    if(GetFileInformationByHandleEx(h,FileAttributeTagInfo,&tag,sizeof(tag)))return true;
+    BY_HANDLE_FILE_INFORMATION old{};
+    if(!unknownQuestion(GetLastError())||!GetFileInformationByHandle(h,&old))return false;
+    tag={old.dwFileAttributes,0};
+    return !(tag.FileAttributes&FILE_ATTRIBUTE_REPARSE_POINT);
+}
 // Three ways to list a folder, from the newest to the oldest. NTFS answers the first one, FAT32 and exFAT the second,
 // a simple network server may know only the last one, without numbers of files. The entries begin alike.
 struct Listing{FILE_INFO_BY_HANDLE_CLASS first,next;size_t name,tag,id,length;};
@@ -264,7 +273,7 @@ struct Batch{
         if(h==INVALID_HANDLE_VALUE){error(j,GetLastError());return;}
         if(q.retryId!=~0u){
             FILE_ATTRIBUTE_TAG_INFO attr{};BY_HANDLE_FILE_INFORMATION info{};
-            if(!GetFileInformationByHandleEx(h,FileAttributeTagInfo,&attr,sizeof(attr))||
+            if(!tagOf(h,attr)||
                (attr.FileAttributes&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_OFFLINE|0x40000|0x400000))||
                !GetFileInformationByHandle(h,&info)||info.dwVolumeSerialNumber!=(q.shallow?q.shallowVolume:initial.volume)){
                 CloseHandle(h);error(j,ERROR_CANT_ACCESS_FILE);return;
