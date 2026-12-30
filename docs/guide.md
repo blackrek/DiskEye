@@ -28,7 +28,7 @@ At the top of a disk the circle is all the used space, and the centre shows used
 - **Colour** shows the share. The scale is in the corner below the map.
 - **Point at a sector** to see its path, size, share and number of files.
 - **Click a folder** to open it. Click the centre or ↑ to go one level up.
-- **← and →** at the top, mouse buttons 4 and 5 and Backspace move through the history.
+- **← and →** at the top, mouse buttons 4 and 5 and Backspace move through the history. On the trackpad of a Mac, swipe with two fingers to the right or to the left. This follows "Swipe between pages" in the system settings.
 - **A pale sector** stands for items too small to draw one by one. Click it to open the folder they are in. For the open folder the click shows them in the list.
 - **A red padlock** means that something inside could not be read, so the size may be larger.
 - **The purple sector, shared files**, holds files with several names. Each is counted once, in the nearest common folder. Click a file to see all its paths.

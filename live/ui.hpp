@@ -63,6 +63,22 @@ enum Cmd {Nothing,Open,Up,Pick,DriveBtn,Stop,Again,Issues,Prev,Next,Details,Home
 constexpr U pathRow=16,ownerRow=17,crumbRow=18;
 // The sector of the first ring for the occupied space of a disk that the scan has not found.
 constexpr U unread=17;
+// Two fingers on a trackpad. The first points of the way decide for the whole gesture: along the list, which
+// scrolls it, or across, which goes back and forward. A slanted way counts as along.
+struct Stroke {
+    enum Axis {Unknown,Along,Across};
+    Axis axis=Unknown;
+    double x=0,y=0;
+    // How far the list moves by this step of the gesture.
+    double move(double dx,double dy){
+        if(axis==Along)return dy;
+        if(axis==Across)return 0;
+        x+=dx;y+=dy;
+        if(std::hypot(x,y)<3)return 0;
+        axis=std::abs(x)>std::abs(y)*1.5?Across:Along;
+        return axis==Along?y:0;
+    }
+};
 // Two colours mixed: `part` of the second one.
 inline int blend(int from,int to,double part){
     int c=0;
@@ -741,6 +757,11 @@ struct UI {
         for(auto& zone:zones)if(zone.second==from)return choice(items,current,zone.first.x,zone.first.y+zone.first.h);
         return choice(items,current,w*.5,h*.5);
     }
+    // Whether there is a view to go back or forward to.
+    bool leads(Cmd way)const{
+        if(settingsOpen)return way==Back;
+        return !waiting&&!applying&&(way==Back?!history.empty()||info.root:!future.empty());
+    }
     void activate(Hit a){
         pressed=false;
         if(applying)return;
@@ -877,6 +898,8 @@ struct UI {
         case OnMap:choose(owner);break;
         case Home:choose(0);break;
         case Back:case Forward:{
+            // From the settings the way back is to the map.
+            if(settingsOpen){if(a.cmd==Back)activate({Settings});break;}
             auto& from=a.cmd==Back?history:future;
             auto& to=a.cmd==Back?future:history;
             if(!from.empty()&&!waiting){
@@ -1405,8 +1428,8 @@ struct UI {
         const string refineLabel=compactAction?T.refine:T.refine_size;
         double actionSize=buttonWidth(refineLabel,compactAction?88:142);
         bool browsing=info.root!=0||trail.size()>1;
-        icon("←",12,{Back},!waiting&&(!history.empty()||info.root));
-        icon("→",47,{Forward},!waiting&&!future.empty());
+        icon("←",12,{Back},leads(Back));
+        icon("→",47,{Forward},leads(Forward));
         icon("↑",82,{Up},browsing);
         box(122,16,1,21,rule);
         settingsButton();

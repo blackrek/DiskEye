@@ -241,3 +241,23 @@ fn seek_opens_the_folder_when_the_map_has_it(){
     assert!(!follow_seek(&s,&t,true));
     assert_eq!((s.root.load(Acquire),s.page.load(Relaxed)),(3,0));
 }
+#[test]
+fn a_frame_older_than_the_seek_is_not_its_answer(){
+    extern "C" fn take(_:*mut std::ffi::c_void,_:*const Row,_:u32,_:*const u8){}
+    let s=Session::new(#[cfg(target_os="macos")] false);
+    let mut t=Tree::new("root".into());
+    assert!(t.apply(&record("A",0,1,0,1,1)));
+    let poll=||{
+        let mut info=std::mem::MaybeUninit::<Info>::uninit();
+        unsafe{live_poll(&s,NONE,info.as_mut_ptr(),std::ptr::null_mut(),take)}
+    };
+    queue_frame(&s,&mut t,1);
+    assert_eq!(poll(),1);
+    queue_frame(&s,&mut t,1);
+    let path=["root","A"].join(std::path::MAIN_SEPARATOR_STR);
+    unsafe{live_seek(&s,path.as_ptr(),path.len()as u32,0);}
+    assert_eq!(poll(),0);
+    assert!(!follow_seek(&s,&t,true));
+    queue_frame(&s,&mut t,1);
+    assert_eq!((poll(),s.root.load(Acquire)),(1,1));
+}

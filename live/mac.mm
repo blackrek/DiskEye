@@ -145,8 +145,25 @@ static const NSSize mapMinimum=NSMakeSize(560,490);
     ui->paintStrip(s,{0,0,self.bounds.size.width,self.bounds.size.height},stamp());
 }
 @end
+// The arrow that follows two fingers to the previous or the next view.
+@interface ArrowView:TipView {
+@public
+    double way;
+}
+@end
+@implementation ArrowView
+-(BOOL)isOpaque{return NO;}
+-(void)drawRect:(NSRect)r{
+    Canvas s{NSGraphicsContext.currentContext.CGContext};
+    double a=self.bounds.size.width;
+    s.round({0,0,a,a},a*.5,solid);
+    s.text(way>0?"←":"→",{0,0,a,a},20,white,true,1);
+}
+@end
 @interface DiskView:NSView<NSWindowDelegate> {
     UI u;
+    Stroke stroke;
+    ArrowView* arrowView;
     TipView* tipView;
     StripView* stripView;
     int contextChoice,listChoice;
@@ -253,6 +270,9 @@ static const NSSize mapMinimum=NSMakeSize(560,490);
     tipView=[[TipView alloc] initWithFrame:NSZeroRect];
     tipView->ui=&u;tipView.hidden=YES;
     [self addSubview:tipView];
+    arrowView=[[ArrowView alloc] initWithFrame:NSMakeRect(0,0,44,44)];
+    arrowView->ui=&u;arrowView.hidden=YES;
+    [self addSubview:arrowView];
     u.pick=[weak]{[weak pick];};
     if(!hiddenTest){
         u.broad=[](const Path& p){return broadSource(p,NSHomeDirectory().fileSystemRepresentation);};
@@ -406,7 +426,47 @@ static const NSSize mapMinimum=NSMakeSize(560,490);
     auto h=[self targetAt:e];bool ok=u.pressed&&h==u.down;u.pressed=false;if(ok)u.activate(h);self.needsDisplay=YES;
 }
 -(void)scrollWheel:(NSEvent*)e{
-    if(u.wheel(-e.scrollingDeltaY*(e.hasPreciseScrollingDeltas?1.:39.)))self.needsDisplay=YES;
+    double step=e.scrollingDeltaY*(e.hasPreciseScrollingDeltas?1.:39.);
+    if(e.phase||e.momentumPhase){
+        if(e.phase&(NSEventPhaseMayBegin|NSEventPhaseBegan))stroke={};
+        bool open=stroke.axis==Stroke::Unknown;
+        step=stroke.move(e.scrollingDeltaX,step);
+        if(open&&stroke.axis==Stroke::Across&&(e.phase&(NSEventPhaseBegan|NSEventPhaseChanged)))[self swipe:e];
+    }
+    if(u.wheel(-step))self.needsDisplay=YES;
+}
+// "Swipe between pages" of the system settings, with two fingers. The system follows the gesture and decides
+// whether it went far enough.
+-(void)swipe:(NSEvent*)e{
+    if(!NSEvent.isSwipeTrackingFromScrollEventsEnabled||u.pressed)return;
+    double back=u.leads(Back),ahead=u.leads(Forward);
+    if(!back&&!ahead)return;
+    __weak DiskView* weak=self;
+    [e trackSwipeEventWithOptions:NSEventSwipeTrackingLockDirection|NSEventSwipeTrackingClampGestureAmount
+        dampenAmountThresholdMin:-ahead max:back usingHandler:^(CGFloat amount,NSEventPhase phase,BOOL complete,BOOL* stop){
+        DiskView* view=weak;
+        if(!view){*stop=YES;return;}
+        bool over=complete||(phase&(NSEventPhaseEnded|NSEventPhaseCancelled));
+        [view showArrow:over?0:amount];
+        if(phase==NSEventPhaseEnded)[view turn:amount>0?Back:Forward];
+        if(over)*stop=YES;
+    }];
+}
+-(void)showArrow:(double)way{
+    arrowView.hidden=!way;
+    if(!way)return;
+    if((way>0)!=(arrowView->way>0))arrowView.needsDisplay=YES;
+    arrowView->way=way;
+    double side=arrowView.bounds.size.width,far=std::min(1.,std::abs(way)*2),x=(side+16)*far-side;
+    arrowView.alphaValue=.3+.7*far;
+    [arrowView setFrameOrigin:NSMakePoint(way>0?x:self.bounds.size.width-side-x,std::floor(u.cy-side*.5))];
+}
+-(void)turn:(Cmd)way{
+    if(u.leads(way)&&!u.pressed){u.activate({way});self.needsDisplay=YES;}
+}
+// The same setting with three fingers.
+-(void)swipeWithEvent:(NSEvent*)e{
+    if(e.deltaX)[self turn:e.deltaX>0?Back:Forward];
 }
 -(void)otherMouseUp:(NSEvent*)e{
     if(e.buttonNumber==3||e.buttonNumber==4){u.activate({e.buttonNumber==3?Back:Forward});self.needsDisplay=YES;}

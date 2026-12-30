@@ -288,6 +288,27 @@ static void listings(const fs::path& folder){
     CloseHandle(h);
 }
 #endif
+// Two fingers: the start of the way chooses between the list and the history for the whole gesture.
+static void strokes(){
+    Stroke down;
+    EXPECT(!down.move(.5,2)&&down.axis==Stroke::Unknown);
+    EXPECT(down.move(.5,2)==4&&down.axis==Stroke::Along);
+    EXPECT(down.move(40,1)==1&&down.axis==Stroke::Along);
+    Stroke across;
+    EXPECT(!across.move(-2,.5)&&!across.move(-2,1)&&across.axis==Stroke::Across);
+    EXPECT(!across.move(0,30));
+    Stroke slanted;
+    EXPECT(slanted.move(4,-3)==-3&&slanted.axis==Stroke::Along);
+    UI ui;
+    EXPECT(!ui.leads(Back)&&!ui.leads(Forward));
+    ui.info.root=3;EXPECT(ui.leads(Back)&&!ui.leads(Forward));
+    ui.future.push_back({1,0,0,{}});EXPECT(ui.leads(Forward));
+    ui.waiting=true;EXPECT(!ui.leads(Back)&&!ui.leads(Forward));
+    // From the settings there is only the way back to the map.
+    ui.settingsOpen=true;EXPECT(ui.leads(Back)&&!ui.leads(Forward));
+    ui.activate({Forward});EXPECT(ui.settingsOpen);
+    ui.activate({Back});EXPECT(!ui.settingsOpen&&ui.future.size()==1);
+}
 static void launch(const fs::path& folder){
     auto name=native(folder/"launch.txt");
     auto source=folder/"source";fs::create_directories(source/"inside");
@@ -1193,7 +1214,7 @@ int main(int argc,char** argv){
     auto folder=fs::canonical(fs::temp_directory_path())/("diskeye-test-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(folder);
     languages(folder);
-    file();themes();units();store(folder);panel(folder);launch(folder);behaviour(folder);row(folder);invitation(folder);map(folder);disks();
+    file();strokes();themes();units();store(folder);panel(folder);launch(folder);behaviour(folder);row(folder);invitation(folder);map(folder);disks();
 #ifdef _WIN32
     listings(folder);folderMenu();answer();moving();
 #endif

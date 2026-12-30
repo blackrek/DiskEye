@@ -759,7 +759,9 @@ pub unsafe extern "C" fn live_poll(p:*const Session,anchor:u32,info:*mut Info,
     let s=unsafe{&*p};s.anchor.store(anchor,Relaxed);
     let f=match s.latest.try_lock(){Ok(mut g)=>g.take(),_=>None};
     if let Some(frame)=f{
-        if frame.requested!=s.root.load(Acquire){return 0}
+        // A frame made before the view was sent elsewhere, to a folder or to a path, answers nothing.
+        // The core draws another one for that request.
+        if frame.requested!=s.root.load(Acquire)||(frame.info.seeking==0&&s.seek.lock().unwrap().is_some()){return 0}
         unsafe{info.write(frame.info);}
         receive(context,frame.rows.as_ptr(),frame.rows.len()as u32,frame.text.as_ptr());1
     }else{0}
